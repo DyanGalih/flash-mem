@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as path from 'path';
+import * as fs from 'fs-extra';
+import * as os from 'os';
 import { PathSanitizer } from '../../src/infrastructure/safety/PathSanitizer';
 
 describe('PathSanitizer', () => {
@@ -26,6 +28,20 @@ describe('PathSanitizer', () => {
       expect(PathSanitizer.isWithinRoot(mockRoot, parentFolder)).toBe(false);
       expect(PathSanitizer.isWithinRoot(mockRoot, outsideSystem)).toBe(false);
     });
+
+    it('should reject paths that escape through a symlink', () => {
+      const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'flash-mem-path-'));
+      const outsideRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'flash-mem-outside-'));
+      const linkPath = path.join(tempRoot, 'linked');
+
+      try {
+        fs.symlinkSync(outsideRoot, linkPath, 'dir');
+        expect(PathSanitizer.isWithinRoot(tempRoot, path.join(linkPath, 'secret.md'))).toBe(false);
+      } finally {
+        fs.removeSync(tempRoot);
+        fs.removeSync(outsideRoot);
+      }
+    });
   });
 
   describe('sanitizeSubPath', () => {
@@ -39,6 +55,34 @@ describe('PathSanitizer', () => {
       expect(() => {
         PathSanitizer.sanitizeSubPath(mockRoot, '../../escaped');
       }).toThrow('Directory traversal detected');
+    });
+
+    it('should throw if a sub-path escapes through a symlink', () => {
+      const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'flash-mem-path-'));
+      const outsideRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'flash-mem-outside-'));
+      const linkPath = path.join(tempRoot, 'linked');
+
+      try {
+        fs.symlinkSync(outsideRoot, linkPath, 'dir');
+        expect(() => PathSanitizer.sanitizeSubPath(tempRoot, 'linked/secret.md'))
+          .toThrow('Directory traversal detected');
+      } finally {
+        fs.removeSync(tempRoot);
+        fs.removeSync(outsideRoot);
+      }
+    });
+
+    it('should reject paths through a broken symlink', () => {
+      const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'flash-mem-path-'));
+      const linkPath = path.join(tempRoot, 'broken');
+
+      try {
+        fs.symlinkSync(path.join(tempRoot, 'missing-target'), linkPath, 'file');
+        expect(() => PathSanitizer.sanitizeSubPath(tempRoot, 'broken/secret.md'))
+          .toThrow('Unable to resolve path safely');
+      } finally {
+        fs.removeSync(tempRoot);
+      }
     });
   });
 });
