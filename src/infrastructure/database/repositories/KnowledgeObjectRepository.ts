@@ -357,7 +357,11 @@ export class KnowledgeObjectRepository implements IKnowledgeObjectRepository {
 
   private searchFts(options: KnowledgeSearchOptions): Array<KnowledgeObject & { tags: string[]; relationships: KnowledgeRelationship[]; score: number }> {
     const where: string[] = ['knowledge_fts MATCH ?'];
-    const params: any[] = [options.query!.trim()];
+    // FTS5 treats '-', ':' and bare operators in raw input as syntax; quote each term.
+    const match = options.query!.trim().split(/\s+/)
+      .map((term) => `"${term.replace(/"/g, '""')}"`)
+      .join(' ');
+    const params: any[] = [match];
 
     if (options.projectId) {
       where.push('knowledge_fts.project_id = ?');
