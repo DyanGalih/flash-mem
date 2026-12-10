@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeScore } from '../../src/domain/scoring/AuthorityAwareRanking';
-import { computeMetadataScore } from '../../src/application/services/HybridSearchService';
+import { computeMetadataScore, HybridSearchService } from '../../src/application/services/HybridSearchService';
 import { graphWalk } from '../../src/domain/retrieval/RelationshipGraphWalk';
 import { KnowledgeRelationship } from '../../src/domain/entities/KnowledgeRelationship';
 
@@ -103,5 +103,42 @@ describe('RelationshipGraphWalk', () => {
   it('handles empty seed list', () => {
     const result = graphWalk([], getRels);
     expect(result.size).toBe(0);
+  });
+});
+
+describe('HybridSearchService token-conscious projection', () => {
+  const object: any = {
+    id: 'k1',
+    projectId: 'p1',
+    knowledgeType: 'decision',
+    title: 'Storage decision',
+    content: 'Substantial body. '.repeat(40),
+    summary: null,
+    authorityLevel: 'definitive',
+    confidence: 90,
+    freshnessStatus: 'current',
+    scopeLevel: 'project',
+    hash: 'hash-k1',
+    createdAt: 1,
+    updatedAt: Date.now(),
+    tags: [],
+    relationships: [],
+    score: 1
+  };
+  const service = new HybridSearchService(
+    { search: () => [object], findById: () => object } as any,
+    { listForSource: () => [] } as any
+  );
+
+  it('omits content and hash by default', () => {
+    const [result] = service.search({ query: 'storage', projectId: 'p1' }).results;
+    expect(result.content).toBe('');
+    expect(result.hash).toBe('OMITTED');
+  });
+
+  it('returns full objects when includeContent is set', () => {
+    const [result] = service.search({ query: 'storage', projectId: 'p1', includeContent: true }).results;
+    expect(result.content).toBe(object.content);
+    expect(result.hash).toBe('hash-k1');
   });
 });

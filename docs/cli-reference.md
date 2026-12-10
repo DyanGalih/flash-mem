@@ -206,7 +206,7 @@ flash-mem knowledge <action> [id] [options]
 ```
 
 **Actions:**
-* `search`: Hybrid search over knowledge objects. Use `--query` and `--limit`.
+* `search`: Hybrid search over knowledge objects. Use `--query` and `--limit`; content is omitted unless `--full-content` is passed.
 * `get <id>`: Fetch a single knowledge object by ID.
 * `add`: Create a knowledge object. Use `--title`, `--content`, `--knowledge-type`.
 * `update <id>`: Update a knowledge object. Use `--title`/`--content` and `--change-reason`.

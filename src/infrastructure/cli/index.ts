@@ -720,6 +720,7 @@ program
   .option('--knowledge-type <string>', 'Knowledge type (add)')
   .option('--query <string>', 'Search query (search)')
   .option('--limit <number>', 'Result limit (search)')
+  .option('--full-content', 'Include full content in search results')
   .option('--change-reason <string>', 'Change reason (update)')
   .option('--project-path <path>', 'Workspace root path')
   .action(async (action, id, options) => {
@@ -732,7 +733,7 @@ program
       switch (action) {
         case 'search': {
           const hybrid = (bundle as any).hybridSearchService;
-          result = hybrid.search({ query: options.query, projectId: bundle.project.id, limit: options.limit ? parseInt(options.limit, 10) : 20 });
+          result = hybrid.search({ query: options.query, projectId: bundle.project.id, includeContent: !!options.fullContent, limit: options.limit ? parseInt(options.limit, 10) : 20 });
           break;
         }
         case 'get':

@@ -85,7 +85,9 @@ export class HybridSearchService {
   ranked.sort((a, b) => b.score - a.score);
 
     const hasMore = ranked.length > limit;
-    const sliced = ranked.slice(0, limit);
+    const sliced = options.includeContent
+      ? ranked.slice(0, limit)
+      : ranked.slice(0, limit).map((item) => ({ ...item, content: '', hash: 'OMITTED' }));
 
     return {
       results: sliced,
