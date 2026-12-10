@@ -1,24 +1,304 @@
 {
   "queries": [
-    { "queryId": "q01", "query": "sqlite storage", "relevantIds": ["ko1", "ko6", "ko7"] },
-    { "queryId": "q02", "query": "full text search", "relevantIds": ["ko2", "ko8"] },
-    { "queryId": "q03", "query": "secret scanning", "relevantIds": ["ko3", "ko17"] },
-    { "queryId": "q04", "query": "TOON format", "relevantIds": ["ko4", "ko18"] },
-    { "queryId": "q05", "query": "relationship graph walk", "relevantIds": ["ko5"] },
-    { "queryId": "q06", "query": "WAL concurrency", "relevantIds": ["ko6"] },
-    { "queryId": "q07", "query": "better-sqlite3", "relevantIds": ["ko7", "ko12"] },
-    { "queryId": "q08", "query": "FTS5 risk", "relevantIds": ["ko8"] },
-    { "queryId": "q09", "query": "additive migration", "relevantIds": ["ko9"] },
-    { "queryId": "q10", "query": "project path parameter", "relevantIds": ["ko10"] },
-    { "queryId": "q11", "query": "zod validation", "relevantIds": ["ko11"] },
-    { "queryId": "q12", "query": "repository pattern", "relevantIds": ["ko12"] },
-    { "queryId": "q13", "query": "MCP stdio", "relevantIds": ["ko13"] },
-    { "queryId": "q14", "query": "entries v2 view", "relevantIds": ["ko14"] },
-    { "queryId": "q15", "query": "external LLM", "relevantIds": ["ko15"] },
-    { "queryId": "q16", "query": "capture orchestrator", "relevantIds": ["ko16"] },
-    { "queryId": "q17", "query": "secret warnings", "relevantIds": ["ko17"] },
-    { "queryId": "q18", "query": "TOON stored", "relevantIds": ["ko18"] },
-    { "queryId": "q19", "query": "fs-extra", "relevantIds": ["ko19"] },
-    { "queryId": "q20", "query": "path sanitization", "relevantIds": ["ko20"] }
+    {
+      "queryId": "q01",
+      "query": "embedding cache eviction",
+      "relevantIds": [
+        "kq1_1",
+        "kq1_2",
+        "kq1_3",
+        "kq1_4",
+        "kq1_5",
+        "kq1_6",
+        "kq1_7",
+        "kq1_8",
+        "kq1_9"
+      ]
+    },
+    {
+      "queryId": "q02",
+      "query": "vector index compaction",
+      "relevantIds": [
+        "kq2_1",
+        "kq2_2",
+        "kq2_3",
+        "kq2_4",
+        "kq2_5",
+        "kq2_6",
+        "kq2_7",
+        "kq2_8",
+        "kq2_9"
+      ]
+    },
+    {
+      "queryId": "q03",
+      "query": "prompt token budgeting",
+      "relevantIds": [
+        "kq3_1",
+        "kq3_2",
+        "kq3_3",
+        "kq3_4",
+        "kq3_5",
+        "kq3_6",
+        "kq3_7",
+        "kq3_8",
+        "kq3_9"
+      ]
+    },
+    {
+      "queryId": "q04",
+      "query": "chunk overlap strategy",
+      "relevantIds": [
+        "kq4_1",
+        "kq4_2",
+        "kq4_3",
+        "kq4_4",
+        "kq4_5",
+        "kq4_6",
+        "kq4_7",
+        "kq4_8",
+        "kq4_9"
+      ]
+    },
+    {
+      "queryId": "q05",
+      "query": "reranker latency",
+      "relevantIds": [
+        "kq5_1",
+        "kq5_2",
+        "kq5_3",
+        "kq5_4",
+        "kq5_5",
+        "kq5_6",
+        "kq5_7",
+        "kq5_8",
+        "kq5_9"
+      ]
+    },
+    {
+      "queryId": "q06",
+      "query": "hybrid fusion weights",
+      "relevantIds": [
+        "kq6_1",
+        "kq6_2",
+        "kq6_3",
+        "kq6_4",
+        "kq6_5",
+        "kq6_6",
+        "kq6_7",
+        "kq6_8",
+        "kq6_9"
+      ]
+    },
+    {
+      "queryId": "q07",
+      "query": "fallback lexeme matching",
+      "relevantIds": [
+        "kq7_1",
+        "kq7_2",
+        "kq7_3",
+        "kq7_4",
+        "kq7_5",
+        "kq7_6",
+        "kq7_7",
+        "kq7_8",
+        "kq7_9"
+      ]
+    },
+    {
+      "queryId": "q08",
+      "query": "schema drift detection",
+      "relevantIds": [
+        "kq8_1",
+        "kq8_2",
+        "kq8_3",
+        "kq8_4",
+        "kq8_5",
+        "kq8_6",
+        "kq8_7",
+        "kq8_8",
+        "kq8_9"
+      ]
+    },
+    {
+      "queryId": "q09",
+      "query": "tenant shard routing",
+      "relevantIds": [
+        "kq9_1",
+        "kq9_2",
+        "kq9_3",
+        "kq9_4",
+        "kq9_5",
+        "kq9_6",
+        "kq9_7",
+        "kq9_8",
+        "kq9_9"
+      ]
+    },
+    {
+      "queryId": "q10",
+      "query": "cold start latency",
+      "relevantIds": [
+        "kq10_1",
+        "kq10_2",
+        "kq10_3",
+        "kq10_4",
+        "kq10_5",
+        "kq10_6",
+        "kq10_7",
+        "kq10_8",
+        "kq10_9"
+      ]
+    },
+    {
+      "queryId": "q11",
+      "query": "rate limit backoff",
+      "relevantIds": [
+        "kq11_1",
+        "kq11_2",
+        "kq11_3",
+        "kq11_4",
+        "kq11_5",
+        "kq11_6",
+        "kq11_7",
+        "kq11_8",
+        "kq11_9"
+      ]
+    },
+    {
+      "queryId": "q12",
+      "query": "idempotency key rotation",
+      "relevantIds": [
+        "kq12_1",
+        "kq12_2",
+        "kq12_3",
+        "kq12_4",
+        "kq12_5",
+        "kq12_6",
+        "kq12_7",
+        "kq12_8",
+        "kq12_9"
+      ]
+    },
+    {
+      "queryId": "q13",
+      "query": "audit trail retention",
+      "relevantIds": [
+        "kq13_1",
+        "kq13_2",
+        "kq13_3",
+        "kq13_4",
+        "kq13_5",
+        "kq13_6",
+        "kq13_7",
+        "kq13_8",
+        "kq13_9"
+      ]
+    },
+    {
+      "queryId": "q14",
+      "query": "secret redaction policy",
+      "relevantIds": [
+        "kq14_1",
+        "kq14_2",
+        "kq14_3",
+        "kq14_4",
+        "kq14_5",
+        "kq14_6",
+        "kq14_7",
+        "kq14_8",
+        "kq14_9"
+      ]
+    },
+    {
+      "queryId": "q15",
+      "query": "offline sync conflict",
+      "relevantIds": [
+        "kq15_1",
+        "kq15_2",
+        "kq15_3",
+        "kq15_4",
+        "kq15_5",
+        "kq15_6",
+        "kq15_7",
+        "kq15_8",
+        "kq15_9"
+      ]
+    },
+    {
+      "queryId": "q16",
+      "query": "stale knowledge rule",
+      "relevantIds": [
+        "ko21",
+        "kq16_2",
+        "kq16_3",
+        "kq16_4",
+        "kq16_5",
+        "kq16_6",
+        "kq16_7",
+        "kq16_8",
+        "kq16_9"
+      ]
+    },
+    {
+      "queryId": "q17",
+      "query": "authority decay model",
+      "relevantIds": [
+        "kq17_1",
+        "kq17_2",
+        "kq17_3",
+        "kq17_4",
+        "kq17_5",
+        "kq17_6",
+        "kq17_7",
+        "kq17_8",
+        "kq17_9"
+      ]
+    },
+    {
+      "queryId": "q18",
+      "query": "confidence recalibration",
+      "relevantIds": [
+        "kq18_1",
+        "kq18_2",
+        "kq18_3",
+        "kq18_4",
+        "kq18_5",
+        "kq18_6",
+        "kq18_7",
+        "kq18_8",
+        "kq18_9"
+      ]
+    },
+    {
+      "queryId": "q19",
+      "query": "graph walk pruning",
+      "relevantIds": [
+        "kq19_1",
+        "kq19_2",
+        "kq19_3",
+        "kq19_4",
+        "kq19_5",
+        "kq19_6",
+        "kq19_7",
+        "kq19_8",
+        "kq19_9"
+      ]
+    },
+    {
+      "queryId": "q20",
+      "query": "capture deduplication",
+      "relevantIds": [
+        "kq20_1",
+        "kq20_2",
+        "kq20_3",
+        "kq20_4",
+        "kq20_5",
+        "kq20_6",
+        "kq20_7",
+        "kq20_8",
+        "kq20_9"
+      ]
+    }
   ]
 }

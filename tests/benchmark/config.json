@@ -1,14 +1,16 @@
 {
   "baselines": {
-    "precisionAt10": 0.10,
-    "recallAt20": 0.70,
-    "mrr": 0.60
+    "precisionAt10": 0.90,
+    "recallAt20": 1.00,
+    "mrr": 1.00,
+    "top1Authority": 0.80,
+    "staleInTop5": 0.05
   },
   "thresholds": {
-    "precisionAt10": 0.10,
+    "precisionAt10": 0.80,
     "recallAt20": 0.70,
-    "mrr": 0.60,
-    "top1Authority": 0.50,
+    "mrr": 0.85,
+    "top1Authority": 0.70,
     "staleInTop5": 0.05
   },
   "performance": {

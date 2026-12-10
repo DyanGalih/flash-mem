@@ -51,7 +51,7 @@ describe('Benchmark dataset integrity', () => {
     const db = seedDatabase();
     const indexed = db.prepare(`SELECT COUNT(*) as c FROM knowledge_fts`).get() as { c: number };
     expect(indexed.c).toBeGreaterThanOrEqual(20);
-    expect(() => realSearch(db, 'sqlite')).not.toThrow();
+    expect(() => realSearch(db, 'embedding')).not.toThrow();
     db.close();
   });
 });
@@ -125,12 +125,12 @@ describe('Performance budget', () => {
   it('single-object retrieval completes within budget', () => {
     const db = seedDatabase();
     const repo = new KnowledgeObjectRepository(db);
-    repo.findById('ko1'); // warm up statement cache
+    repo.findById('kq1_1'); // warm up statement cache
     const start = performance.now();
-    const object = repo.findById('ko1');
+    const object = repo.findById('kq1_1');
     const elapsed = performance.now() - start;
-    expect(object?.id).toBe('ko1');
-    expect(object?.title).toBe('Use SQLite for storage');
+    expect(object?.id).toBe('kq1_1');
+    expect(object?.title).toBe('Rule: embedding cache eviction');
     expect(elapsed).toBeLessThan(config.performance.singleGetMs);
     db.close();
   });
