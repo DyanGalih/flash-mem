@@ -404,12 +404,16 @@ export class KnowledgeObjectRepository implements IKnowledgeObjectRepository {
       LIMIT ?
     `).all(...params, limit) as any[];
 
-    return rows.map((r: any) => ({
-      ...KnowledgeObjectSchema.parse(r),
-      tags: [],
-      relationships: [],
-      score: 1 / (1 + (r.rank || 0))
-    }));
+    return rows.map((r: any) => {
+      // FTS5 bm25 rank is negative and lower is better; map it to a relevance in [0, 1) that keeps that order.
+      const relevance = Math.max(0, -(r.rank || 0));
+      return {
+        ...KnowledgeObjectSchema.parse(r),
+        tags: [],
+        relationships: [],
+        score: relevance / (1 + relevance)
+      };
+    });
   }
 }
 

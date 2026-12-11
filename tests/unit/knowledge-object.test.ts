@@ -4,8 +4,10 @@ import {
   VALID_KNOWLEDGE_TYPES,
   VALID_AUTHORITY_LEVELS,
   VALID_FRESHNESS_STATUSES,
-  VALID_SCOPE_LEVELS
+  VALID_SCOPE_LEVELS,
+  legacyCategoryToKnowledgeType
 } from '../../src/domain/entities/KnowledgeObject';
+import { VALID_CATEGORIES } from '../../src/domain/entities/MemoryEntry';
 import { KnowledgeRelationshipInputSchema } from '../../src/domain/entities/KnowledgeRelationship';
 import { AuthorityChainInputSchema } from '../../src/domain/entities/AuthorityChain';
 
@@ -147,5 +149,31 @@ describe('Computed hash', () => {
     const h2 = createHash('sha256').update('decisionSHA256 hash decisionprovisional').digest('hex');
     expect(h1).toBe(h2);
     expect(h1.length).toBe(64);
+  });
+});
+
+describe('legacyCategoryToKnowledgeType', () => {
+  it('maps every legacy category onto a valid knowledge type', () => {
+    for (const category of VALID_CATEGORIES) {
+      expect(VALID_KNOWLEDGE_TYPES).toContain(legacyCategoryToKnowledgeType(category));
+    }
+  });
+
+  it('renames the five categories with no knowledge-type equivalent', () => {
+    expect(legacyCategoryToKnowledgeType('project')).toBe('insight');
+    expect(legacyCategoryToKnowledgeType('framework')).toBe('dependency');
+    expect(legacyCategoryToKnowledgeType('architecture')).toBe('pattern');
+    expect(legacyCategoryToKnowledgeType('bug_fix')).toBe('lesson');
+    expect(legacyCategoryToKnowledgeType('security_note')).toBe('risk');
+  });
+
+  it('keeps categories that already name a knowledge type', () => {
+    expect(legacyCategoryToKnowledgeType('decision')).toBe('decision');
+    expect(legacyCategoryToKnowledgeType('constraint')).toBe('constraint');
+  });
+
+  it('fails closed for values outside the legacy category enum', () => {
+    expect(legacyCategoryToKnowledgeType('task')).toBe('insight');
+    expect(legacyCategoryToKnowledgeType('')).toBe('insight');
   });
 });

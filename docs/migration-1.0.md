@@ -15,29 +15,55 @@ Migration is applied automatically on connection via `SchemaMigrationService`:
 - version < `1.1.0` → run `0001_memory_store`
 - version < `2.0.0` → run `0002_knowledge_objects`
 
+## Finding the central workspace directory
+
+Each workspace lives in its own directory under `${FLASH_MEM_HOME:-$HOME/.flash-mem}/workspaces`, named
+`<basename>-<short-hash>` of the canonical workspace root, so do not guess it. Every one of them records
+its root in `workspace.json`. Run this from the workspace root and keep the result for the commands
+below; it parses the metadata rather than pattern-matching it, so roots with special characters still
+resolve (`node` is already present because flash-mem is a Node CLI):
+
+```bash
+WORKSPACE_DIR="$(node -e '
+const fs = require("fs"), os = require("os"), p = require("path");
+const root = p.join(process.env.FLASH_MEM_HOME || p.join(os.homedir(), ".flash-mem"), "workspaces");
+const cwd = fs.realpathSync(process.cwd());
+for (const entry of fs.existsSync(root) ? fs.readdirSync(root, { withFileTypes: true }) : []) {
+  if (!entry.isDirectory()) continue;
+  try {
+    if (JSON.parse(fs.readFileSync(p.join(root, entry.name, "workspace.json"), "utf8")).rootPath === cwd) {
+      console.log(p.join(root, entry.name));
+      break;
+    }
+  } catch { /* workspace directory without readable metadata */ }
+}')"
+if [ -z "$WORKSPACE_DIR" ]; then
+  echo "no central workspace matches $(pwd -P); run any flash-mem command in it first" >&2
+fi
+```
+
 ## Central Storage Migration
 
 Flash-mem 1.0 centralizes per-workspace persistence under `~/.flash-mem/workspaces/<workspace-id>/flashmem.sqlite` (or `${FLASH_MEM_HOME}/workspaces/<workspace-id>/flashmem.sqlite` if `FLASH_MEM_HOME` is set) and removes repository-local `.sqlite` probing. To migrate an existing repository-local database from an earlier version:
 1. Stop any running flash-mem processes or MCP servers to flush and checkpoint the WAL journal.
-2. Initialize or run any flash-mem tool in your workspace once to create the central workspace directory.
-3. Locate that directory. Its name is `<basename>-<short-hash>` of the canonical workspace root, so do not guess it; each workspace records its root in `workspace.json`:
-   ```bash
-   STORAGE_ROOT="${FLASH_MEM_HOME:-$HOME/.flash-mem}"
-   WORKSPACE_JSON="$(grep -lF "\"rootPath\": \"$(pwd -P)\"" "$STORAGE_ROOT"/workspaces/*/workspace.json | head -n1)"
-   [ -n "$WORKSPACE_JSON" ] || { echo "no workspace.json matches this root" >&2; }
-   WORKSPACE_DIR="$(dirname "$WORKSPACE_JSON")"
-   ```
-   Run these commands from the workspace root and stop if that message appears: `dirname` of an empty match is `.`, so the copy below would then land in the repository root and leave the central store untouched.
-4. If you have an existing `.flash-mem/flashmem.sqlite` in your workspace, restore your memories via markdown export or copy the database:
+2. Initialize or run any flash-mem tool in your workspace once to create the central workspace directory, then resolve that directory with the commands above.
+3. If you have an existing `.flash-mem/flashmem.sqlite` in your workspace, restore your memories via markdown export or copy the database:
    ```bash
    # Option A: Restore from markdown export (reads .flash-mem/exports by default)
    flash-mem restore-backup
 
    # Option B: Copy existing database to central storage
    TARGET="$WORKSPACE_DIR/flashmem.sqlite"
-   # The copy replaces the central database, it does not merge: keep the previous one.
-   [ -f "$TARGET" ] && cp "$TARGET" "$TARGET.bak.$(date +%s)"
-   cp .flash-mem/flashmem.sqlite "$TARGET"
+   if [ -f .flash-mem/flashmem.sqlite-wal ]; then
+     echo "not copying: the source still has a -wal file; stop flash-mem and let it close the database cleanly first" >&2
+   elif [ -z "$WORKSPACE_DIR" ]; then
+     echo "not copying: the central workspace directory is unknown" >&2
+   elif [ -f "$TARGET" ] && ! cp "$TARGET" "$TARGET.bak.$(date +%s)"; then
+     echo "not copying: the existing central database could not be backed up" >&2
+   else
+     # The copy replaces the central database, it does not merge, so keep the previous one first.
+     cp .flash-mem/flashmem.sqlite "$TARGET"
+   fi
    ```
 
 ## Backfill
@@ -56,21 +82,22 @@ All schema changes are additive and older code continues reading existing tables
 
 To roll back to a pre-1.0 version that reads the repository-local database:
 1. Stop any active flash-mem processes or MCP servers.
-2. Locate the central workspace directory and create the repository-local one:
+2. Resolve the central workspace directory with the commands at the top of this guide, then copy the
+   central database back so changes made while running 1.0 (such as new `memory_entries`) are preserved;
+   the copy creates `.flash-mem` when the workspace was made under 1.0 and writes nothing if any check fails:
    ```bash
-   STORAGE_ROOT="${FLASH_MEM_HOME:-$HOME/.flash-mem}"
-   WORKSPACE_JSON="$(grep -lF "\"rootPath\": \"$(pwd -P)\"" "$STORAGE_ROOT"/workspaces/*/workspace.json | head -n1)"
-   [ -n "$WORKSPACE_JSON" ] || { echo "no workspace.json matches this root" >&2; }
-   WORKSPACE_DIR="$(dirname "$WORKSPACE_JSON")"
-   mkdir -p .flash-mem
-   ```
-3. Back up the existing repository-local database when one is present:
-   ```bash
-   [ -f .flash-mem/flashmem.sqlite ] && cp .flash-mem/flashmem.sqlite ".flash-mem/flashmem.sqlite.bak.$(date +%s)"
-   ```
-4. Copy the central database back to the repository-local location so changes made while running 1.0 (such as new `memory_entries`) are preserved:
-   ```bash
-   cp "$WORKSPACE_DIR/flashmem.sqlite" .flash-mem/flashmem.sqlite
+   LOCAL=.flash-mem/flashmem.sqlite
+   if [ -z "$WORKSPACE_DIR" ]; then
+     echo "not rolling back: the central workspace directory is unknown" >&2
+   elif [ -f "$WORKSPACE_DIR/flashmem.sqlite-wal" ]; then
+     echo "not rolling back: the central database still has a -wal file; stop flash-mem and let it close the database cleanly first" >&2
+   elif [ -f "$LOCAL" ] && ! cp "$LOCAL" "$LOCAL.bak.$(date +%s)"; then
+     echo "not rolling back: the repository-local database could not be backed up" >&2
+   else
+     # The copy replaces the local database; a timestamped backup keeps re-running safe.
+     mkdir -p .flash-mem
+     cp "$WORKSPACE_DIR/flashmem.sqlite" "$LOCAL"
+   fi
    ```
 
 ## Compatibility Guarantees

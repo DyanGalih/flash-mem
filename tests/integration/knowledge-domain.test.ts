@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { KnowledgeObjectRepository } from '../../src/infrastructure/database/repositories/KnowledgeObjectRepository';
 import { KnowledgeRelationshipRepository } from '../../src/infrastructure/database/repositories/KnowledgeRelationshipRepository';
 import { AuthorityChainRepository } from '../../src/infrastructure/database/repositories/AuthorityChainRepository';
+import { KnowledgeService } from '../../src/application/services/KnowledgeService';
 import { SchemaMigrationService } from '../../src/application/services/SchemaMigrationService';
 import { createDatabaseConnection } from '../../src/infrastructure/database/connection';
 
@@ -212,5 +213,98 @@ describe('AuthorityChainRepository', () => {
     const chain = repo.listForKnowledge(obj.id);
     expect(chain).toHaveLength(1);
     expect(chain[0].previousHash).toBe('abcdefacef');
+  });
+});
+
+describe('KnowledgeService write boundary', () => {
+  let db: any;
+  let service: KnowledgeService;
+
+  beforeEach(() => {
+    db = createFreshDb();
+    service = new KnowledgeService(
+      new KnowledgeObjectRepository(db),
+      new KnowledgeRelationshipRepository(db),
+      new AuthorityChainRepository(db),
+      { run: <T>(work: () => T): T => work() }
+    );
+  });
+
+  afterEach(() => {
+    db.close();
+    fs.removeSync(TEST_DIR);
+  });
+
+  it('redacts detected secrets in title, content, summary and tags before persisting', () => {
+    const created = service.create({
+      projectId: 'p1',
+      knowledgeType: 'decision',
+      title: 'Deploy keys',
+      content: 'use AKIA1234567890ABCDEF for deploys',
+      summary: 'aws access key AKIA1234567890ABCDEF',
+      tags: ['AKIA1234567890ABCDEF']
+    });
+
+    expect(created).toBeTruthy();
+    expect(created!.content).not.toContain('AKIA1234567890ABCDEF');
+    expect(created!.summary).not.toContain('AKIA1234567890ABCDEF');
+
+    const indexed = db.prepare('SELECT content FROM knowledge_fts WHERE entry_id = ?').get(created!.id);
+    expect(indexed.content).not.toContain('AKIA1234567890ABCDEF');
+
+    const updated = service.update(created!.id, { content: 'token ghp_1234567890abcdefghij' }, 'rotate');
+    expect(updated!.content).not.toContain('ghp_1234567890abcdefghij');
+  });
+
+  it('leaves secret-free knowledge unchanged', () => {
+    const created = service.create({
+      projectId: 'p1',
+      knowledgeType: 'decision',
+      title: 'Use WAL mode',
+      content: 'WAL keeps reads non-blocking.'
+    });
+
+    expect(created!.title).toBe('Use WAL mode');
+    expect(created!.content).toBe('WAL keeps reads non-blocking.');
+  });
+});
+
+describe('KnowledgeObjectRepository FTS scoring', () => {
+  let db: any;
+  let repo: KnowledgeObjectRepository;
+
+  beforeEach(() => {
+    db = createFreshDb();
+    repo = new KnowledgeObjectRepository(db);
+  });
+
+  afterEach(() => {
+    db.close();
+    fs.removeSync(TEST_DIR);
+  });
+
+  it('maps bm25 rank to relevance in [0, 1) so stronger matches keep the lead', () => {
+    repo.create({
+      projectId: 'p1',
+      knowledgeType: 'pattern',
+      title: 'WAL checkpointing',
+      content: 'wal checkpoint wal checkpoint wal checkpoint forces a clean shutdown'
+    });
+    repo.create({
+      projectId: 'p1',
+      knowledgeType: 'insight',
+      title: 'Loose note',
+      content: 'a checkpoint of the wal mentioned once among unrelated words about exports and backups'
+    });
+
+    const results = repo.search({ projectId: 'p1', query: 'wal checkpoint' });
+    expect(results).toHaveLength(2);
+    expect(results[0].title).toBe('WAL checkpointing');
+    for (const result of results) {
+      expect(result.score).toBeGreaterThanOrEqual(0);
+      expect(result.score).toBeLessThan(1);
+      expect(Number.isFinite(result.score)).toBe(true);
+    }
+    expect(results[0].score).toBeGreaterThan(results[1].score);
   });
 });

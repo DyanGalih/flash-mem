@@ -31,6 +31,7 @@ import { KnowledgeObjectRepository } from '../../infrastructure/database/reposit
 import { KnowledgeRelationshipRepository } from '../../infrastructure/database/repositories/KnowledgeRelationshipRepository';
 import { AuthorityChainRepository } from '../../infrastructure/database/repositories/AuthorityChainRepository';
 import { VALID_CATEGORIES } from '../../domain/entities/MemoryEntry';
+import { legacyCategoryToKnowledgeType } from '../../domain/entities/KnowledgeObject';
 import { DetachedMarkdownExportLauncher } from '../../infrastructure/background/DetachedMarkdownExportLauncher';
 import { createDatabaseConnection } from '../../infrastructure/database/connection';
 import { getGlobalHubDatabase } from '../../infrastructure/database/global';
@@ -45,6 +46,7 @@ import { TagRepository } from '../../infrastructure/database/repositories/TagRep
 import { SqliteTransactionRunner } from '../../infrastructure/database/SqliteTransactionRunner';
 import { IndexingInputGuard } from '../../infrastructure/safety/IndexingInputGuard';
 import { PathSanitizer } from '../../infrastructure/safety/PathSanitizer';
+import { SecretScanner } from '../../infrastructure/safety/SecretScanner';
 import { WorkspaceStorageResolver } from '../../infrastructure/safety/WorkspaceStorageResolver';
 import { startMcpServer } from '../../mcp/server';
 import { WorkspaceManager } from '../../mcp/WorkspaceManager';
@@ -691,7 +693,11 @@ program
               created_at, updated_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           `).run(
-            row.id, row.projectId, row.category, row.title, row.content, row.summary,
+            // Keeps the legacy id and content_hash so repeated backfills stay idempotent, which is why this
+            // does not route through KnowledgeService; redaction still has to happen here.
+            row.id, row.projectId, legacyCategoryToKnowledgeType(row.category),
+            SecretScanner.redact(row.title), SecretScanner.redact(row.content),
+            row.summary == null ? row.summary : SecretScanner.redact(row.summary),
             'provisional', row.source, row.confidence,
             'unknown', 'project', 'deterministic', 'flash-mem-v1-migration',
             row.contentHash, row.sourceDocumentId,
@@ -978,6 +984,7 @@ program
 
       const storageInfo = WorkspaceStorageResolver.ensureWorkspaceStorageInitialized(workspaceRoot);
       const db = createDatabaseConnection(storageInfo.dbPath);
+      new SchemaMigrationService(db).ensureCurrentSchema();
       try {
         const projectRepo = new ProjectRepository(db);
         const project = projectRepo.upsertByRootPath(workspaceRoot, path.basename(workspaceRoot));
@@ -1295,6 +1302,7 @@ program
       // 2. Resolve database path via central storage
       const storageInfo = WorkspaceStorageResolver.ensureWorkspaceStorageInitialized(resolvedWorkspace);
       const db = createDatabaseConnection(storageInfo.dbPath);
+      new SchemaMigrationService(db).ensureCurrentSchema();
       try {
         const projectRepo = new ProjectRepository(db);
         const project = projectRepo.upsertByRootPath(resolvedWorkspace, path.basename(resolvedWorkspace));
@@ -1388,6 +1396,7 @@ program
 
       const storageInfo = WorkspaceStorageResolver.ensureWorkspaceStorageInitialized(workspaceRoot);
       const db = createDatabaseConnection(storageInfo.dbPath);
+      new SchemaMigrationService(db).ensureCurrentSchema();
       try {
         const projectRepo = new ProjectRepository(db);
         const memoryEntryRepository = new MemoryEntryRepository(db);

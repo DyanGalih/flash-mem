@@ -13,6 +13,30 @@ export const VALID_KNOWLEDGE_TYPES = [
   'insight'
 ] as const;
 
+type KnowledgeType = (typeof VALID_KNOWLEDGE_TYPES)[number];
+
+const LEGACY_CATEGORY_TO_KNOWLEDGE_TYPE: Record<string, KnowledgeType> = {
+  project: 'insight',
+  framework: 'dependency',
+  architecture: 'pattern',
+  bug_fix: 'lesson',
+  security_note: 'risk'
+};
+
+/**
+ * Maps legacy `memory_entries.category` values that are not knowledge types. Categories that already
+ * match the enum pass through unchanged.
+ */
+export function legacyCategoryToKnowledgeType(category: string): KnowledgeType {
+  if (LEGACY_CATEGORY_TO_KNOWLEDGE_TYPE[category]) {
+    return LEGACY_CATEGORY_TO_KNOWLEDGE_TYPE[category];
+  }
+  // `memory_entries.category` is not enum-constrained, so anything unknown fails closed to a valid type.
+  return (VALID_KNOWLEDGE_TYPES as readonly string[]).includes(category)
+    ? (category as KnowledgeType)
+    : 'insight';
+}
+
 export const VALID_AUTHORITY_LEVELS = [
   'definitive',
   'validated',

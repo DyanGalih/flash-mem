@@ -1,4 +1,5 @@
 import * as fs from 'fs-extra';
+import * as os from 'os';
 import * as path from 'path';
 import * as readline from 'readline';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -756,5 +757,72 @@ describe('CLI Integration', () => {
     content = fs.readFileSync(antigravityPath, 'utf-8');
     expect(content).toContain('## Strict Governance');
     expect(content).toContain('Track provenance');
+  });
+
+  it('migrates a fresh central store when add runs before init', async () => {
+    const originalFlashMemHome = process.env.FLASH_MEM_HOME;
+    process.env.FLASH_MEM_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'flash-cli-fresh-'));
+    fs.ensureDirSync(path.join(testWorkspace, 'docs'));
+    fs.writeFileSync(path.join(testWorkspace, 'docs/a.md'), '# note\n');
+
+    try {
+      const added = await execAsync(
+        `node ${cliScript} add --title "Fresh store" --content "no init was run here" --category project --source "docs/a.md" --project-path "${testWorkspace}"`
+      );
+      expect(added.stderr).toBe('');
+      expect(added.stdout).toContain('Memory entry added successfully');
+
+      const searched = await execAsync(`node ${cliScript} search "Fresh store" --workspace "${testWorkspace}"`);
+      expect(searched.stderr).toBe('');
+      expect(searched.stdout).toContain('Fresh store');
+    } finally {
+      if (originalFlashMemHome === undefined) {
+        delete process.env.FLASH_MEM_HOME;
+      } else {
+        process.env.FLASH_MEM_HOME = originalFlashMemHome;
+      }
+    }
+  });
+
+  it('redacts secrets and normalizes categories while backfilling legacy rows', async () => {
+    const originalFlashMemHome = process.env.FLASH_MEM_HOME;
+    process.env.FLASH_MEM_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'flash-cli-backfill-'));
+    try {
+      await execAsync(
+        `node ${cliScript} add --title "Recent store" --content "recent content" --category decision --source "docs/a.md" --project-path "${testWorkspace}"`
+      );
+
+      const dbPath = WorkspaceStorageResolver.resolveWorkspaceStorage(testWorkspace).dbPath;
+      const db = createDatabaseConnection(dbPath);
+      try {
+        const projectId = db.prepare('SELECT id FROM projects LIMIT 1').get().id;
+        // A pre-redaction row: raw secret content and a category that is not a knowledge type.
+        db.prepare(`
+          INSERT INTO memory_entries (id, project_id, title, content, category, source, confidence, content_hash, created_at, updated_at)
+          VALUES ('legacy-raw', ?, 'old note', 'key AKIA1234567890ABCDEF here', 'incident', 'docs/a.md', 50, 'legacy-hash', 1, 1)
+        `).run(projectId);
+      } finally {
+        db.close();
+      }
+
+      const { stderr } = await execAsync(`node ${cliScript} migrate backfill "${testWorkspace}"`);
+      expect(stderr).toBe('');
+
+      const check = createDatabaseConnection(dbPath);
+      try {
+        const row = check.prepare('SELECT knowledge_type AS knowledgeType, content FROM knowledge_objects WHERE id = ?').get('legacy-raw');
+        expect(row.knowledgeType).toBe('insight');
+        expect(row.content).not.toContain('AKIA1234567890ABCDEF');
+        expect(check.prepare('SELECT content FROM knowledge_fts WHERE entry_id = ?').get('legacy-raw').content).not.toContain('AKIA1234567890ABCDEF');
+      } finally {
+        check.close();
+      }
+    } finally {
+      if (originalFlashMemHome === undefined) {
+        delete process.env.FLASH_MEM_HOME;
+      } else {
+        process.env.FLASH_MEM_HOME = originalFlashMemHome;
+      }
+    }
   });
 });

@@ -1,5 +1,6 @@
 import { KnowledgeObject, KnowledgeObjectInput } from '../../domain/entities/KnowledgeObject';
 import { IAuthorityChainRepository, IKnowledgeObjectRepository, IKnowledgeRelationshipRepository, ITransactionRunner } from '../../domain/repositories/interfaces';
+import { SecretScanner } from '../../infrastructure/safety/SecretScanner';
 
 export class KnowledgeService {
   constructor(
@@ -11,13 +12,17 @@ export class KnowledgeService {
 
   create(input: KnowledgeObjectInput, sourceDocumentId: string | null = null): KnowledgeObject | null {
     return this.transactionRunner.run(() => {
-      const hash = this.knowledgeHash(input);
-      const existing = this.knowledgeRepo.findByHash(input.projectId, hash);
+      const sanitized: KnowledgeObjectInput = {
+        ...KnowledgeService.redact(input),
+        ...(input.tags ? { tags: input.tags.map((tag) => SecretScanner.redact(tag)) } : {})
+      };
+      const hash = this.knowledgeHash(sanitized);
+      const existing = this.knowledgeRepo.findByHash(sanitized.projectId, hash);
       if (existing) {
         return null;
       }
 
-      return this.knowledgeRepo.create(input, sourceDocumentId);
+      return this.knowledgeRepo.create(sanitized, sourceDocumentId);
     });
   }
 
@@ -50,7 +55,7 @@ export class KnowledgeService {
         changedBy
       });
 
-      return this.knowledgeRepo.update(id, input);
+      return this.knowledgeRepo.update(id, KnowledgeService.redact(input));
     });
   }
 
@@ -60,6 +65,19 @@ export class KnowledgeService {
 
   listByProject(projectId: string): KnowledgeObject[] {
     return this.knowledgeRepo.listByProject(projectId);
+  }
+
+  /**
+   * Applies the existing secret-redaction policy at the knowledge write boundary. The scanner is
+   * idempotent, so values already redacted by capture pass through unchanged.
+   */
+  private static redact<T extends { title?: string; content?: string; summary?: string | null }>(input: T): T {
+    return {
+      ...input,
+      ...(input.title !== undefined ? { title: SecretScanner.redact(input.title) } : {}),
+      ...(input.content !== undefined ? { content: SecretScanner.redact(input.content) } : {}),
+      ...(typeof input.summary === 'string' ? { summary: SecretScanner.redact(input.summary) } : {})
+    };
   }
 
   private knowledgeHash(input: KnowledgeObjectInput): string {
