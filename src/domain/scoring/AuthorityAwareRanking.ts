@@ -17,8 +17,8 @@ export const AUTHORITY_BONUS: Record<string, number> = {
   deprecated: 0,
 };
 
-export function computeScore(result: RankableResult): number {
-  const authorityBonus = AUTHORITY_BONUS[result.authorityLevel] ?? 50;
+export function computeScore(result: RankableResult, authorityBonusOverrides?: Record<string, number>): number {
+  const authorityBonus = authorityBonusOverrides?.[result.authorityLevel] ?? AUTHORITY_BONUS[result.authorityLevel] ?? 50;
   const confidenceScore = result.confidence ?? 0;
   const daysSinceUpdate = (Date.now() - result.updatedAt) / 86400000;
   const recencyScore = Math.max(0, 100 - daysSinceUpdate);

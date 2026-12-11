@@ -119,6 +119,8 @@ export interface KnowledgeSearchOptions {
   minConfidence?: number | null;
   includeContent?: boolean;
   limit?: number;
+  /** Set to false to skip the FTS index and use the LIKE fallback. */
+  ftsEnabled?: boolean;
 }
 
 export interface IKnowledgeObjectRepository {

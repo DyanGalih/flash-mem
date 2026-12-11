@@ -26,6 +26,17 @@ describe('AuthorityAwareRanking', () => {
     expect(computeScore(authoritative)).toBeGreaterThan(computeScore(inferred));
   });
 
+  it('honours a configured authority bonus map', () => {
+    const legacy = {
+      ftsScore: 0,
+      metadataScore: 0,
+      confidence: 0,
+      updatedAt: Date.now(),
+      authorityLevel: 'legacy'
+    };
+    expect(computeScore(legacy, { legacy: 500 }) - computeScore(legacy)).toBe(490);
+  });
+
   it('higher BM25 score increases composite score', () => {
     const high = computeScore({ ftsScore: 1, metadataScore: 0, confidence: null, updatedAt: Date.now(), authorityLevel: 'inferred' });
     const low = computeScore({ ftsScore: 0, metadataScore: 0, confidence: null, updatedAt: Date.now(), authorityLevel: 'inferred' });
@@ -140,5 +151,28 @@ describe('HybridSearchService token-conscious projection', () => {
     const [result] = service.search({ query: 'storage', projectId: 'p1', includeContent: true }).results;
     expect(result.content).toBe(object.content);
     expect(result.hash).toBe('hash-k1');
+  });
+
+  it('uses the workspace retrieval config instead of the hard-coded defaults', () => {
+    const searches: any[] = [];
+    const configured = new HybridSearchService(
+      {
+        search: (opts: any) => { searches.push(opts); return [object]; },
+        findById: () => object
+      } as any,
+      { listForSource: () => { throw new Error('relationship expansion must stay off at level 0'); } } as any,
+      () => ({
+        ftsEnabled: false,
+        maxResults: 1,
+        defaultLimit: 1,
+        relationshipExpansionLevels: 0,
+        authorityBonus: { authoritative: 200, inferred: 100, contributed: 50, legacy: 10 }
+      })
+    );
+
+    const response = configured.search({ query: 'storage', projectId: 'p1' });
+
+    expect(response.results).toHaveLength(1);
+    expect(searches[0]).toMatchObject({ ftsEnabled: false, limit: 2 });
   });
 });

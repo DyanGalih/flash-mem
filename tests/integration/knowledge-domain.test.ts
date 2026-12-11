@@ -267,6 +267,25 @@ describe('KnowledgeService write boundary', () => {
     expect(created!.title).toBe('Use WAL mode');
     expect(created!.content).toBe('WAL keeps reads non-blocking.');
   });
+
+  it('deduplicates objects whose fields differ only by surrounding whitespace', () => {
+    const first = service.create({
+      projectId: 'p1',
+      knowledgeType: 'decision',
+      title: 'Decision',
+      content: 'Use SQLite.'
+    });
+    const duplicate = service.create({
+      projectId: 'p1',
+      knowledgeType: 'decision',
+      title: 'Decision ',
+      content: ' Use SQLite. '
+    });
+
+    expect(first).toBeTruthy();
+    expect(duplicate).toBeNull();
+    expect(service.update(first!.id, { confidence: 80 }, 'tweak')).toMatchObject({ confidence: 80 });
+  });
 });
 
 describe('KnowledgeObjectRepository FTS scoring', () => {

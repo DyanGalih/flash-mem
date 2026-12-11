@@ -57,10 +57,14 @@ export class KnowledgeObjectRepository implements IKnowledgeObjectRepository {
   public create(input: KnowledgeObjectInput, sourceDocumentId: string | null = null): KnowledgeObject {
     const timestamp = now();
     const authorityLevel = input.authorityLevel ?? 'provisional';
+    // The schema trims on write, so the hash must describe the stored values.
+    const title = KnowledgeObjectSchema.shape.title.parse(input.title);
+    const content = KnowledgeObjectSchema.shape.content.parse(input.content);
+    const summary = input.summary == null ? null : KnowledgeObjectSchema.shape.summary.parse(input.summary) ?? null;
     const hash = this.computeHash({
       knowledgeType: input.knowledgeType,
-      title: input.title,
-      content: input.content,
+      title,
+      content,
       authorityLevel
     });
     const tagsHash = input.tags && input.tags.length > 0
@@ -71,9 +75,9 @@ export class KnowledgeObjectRepository implements IKnowledgeObjectRepository {
       id: createId(),
       projectId: input.projectId,
       knowledgeType: input.knowledgeType,
-      title: input.title,
-      content: input.content,
-      summary: input.summary ?? null,
+      title,
+      content,
+      summary,
       authorityLevel: input.authorityLevel ?? 'provisional',
       authoritySource: input.authoritySource ?? null,
       authorityVerifiedAt: null,
@@ -151,8 +155,9 @@ export class KnowledgeObjectRepository implements IKnowledgeObjectRepository {
       return null;
     }
 
-    const newTitle = input.title ?? existing.title;
-    const newContent = input.content ?? existing.content;
+    const newTitle = KnowledgeObjectSchema.shape.title.parse(input.title ?? existing.title);
+    const newContent = KnowledgeObjectSchema.shape.content.parse(input.content ?? existing.content);
+    const newSummary = input.summary === undefined ? undefined : KnowledgeObjectSchema.shape.summary.parse(input.summary);
     const newKnowledgeType = input.knowledgeType ?? existing.knowledgeType;
     const newAuthorityLevel = input.authorityLevel ?? existing.authorityLevel;
     const newHash = this.computeHash({
@@ -165,10 +170,10 @@ export class KnowledgeObjectRepository implements IKnowledgeObjectRepository {
     const fields: string[] = [];
     const params: any[] = [];
 
-    if (input.title !== undefined) { fields.push('title = ?'); params.push(input.title); }
-    if (input.content !== undefined) { fields.push('content = ?'); params.push(input.content); }
+    if (input.title !== undefined) { fields.push('title = ?'); params.push(newTitle); }
+    if (input.content !== undefined) { fields.push('content = ?'); params.push(newContent); }
     if (input.knowledgeType !== undefined) { fields.push('knowledge_type = ?'); params.push(input.knowledgeType); }
-    if (input.summary !== undefined) { fields.push('summary = ?'); params.push(input.summary); }
+    if (input.summary !== undefined) { fields.push('summary = ?'); params.push(newSummary ?? null); }
     if (input.authorityLevel !== undefined) { fields.push('authority_level = ?'); params.push(input.authorityLevel); }
     if (input.authoritySource !== undefined) { fields.push('authority_source = ?'); params.push(input.authoritySource); }
     if (input.confidence !== undefined) { fields.push('confidence = ?'); params.push(input.confidence); }
@@ -253,7 +258,7 @@ export class KnowledgeObjectRepository implements IKnowledgeObjectRepository {
   }
 
   public search(options: KnowledgeSearchOptions): Array<KnowledgeObject & { tags: string[]; relationships: KnowledgeRelationship[]; score: number }> {
-    if (options.query?.trim() && this.hasFtsIndex()) {
+    if (options.query?.trim() && options.ftsEnabled !== false && this.hasFtsIndex()) {
       const ftsResults = this.searchFts(options);
       if (ftsResults.length > 0) return ftsResults;
     }

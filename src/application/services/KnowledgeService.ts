@@ -12,9 +12,16 @@ export class KnowledgeService {
 
   create(input: KnowledgeObjectInput, sourceDocumentId: string | null = null): KnowledgeObject | null {
     return this.transactionRunner.run(() => {
-      const sanitized: KnowledgeObjectInput = {
+      const redacted: KnowledgeObjectInput = {
         ...KnowledgeService.redact(input),
         ...(input.tags ? { tags: input.tags.map((tag) => SecretScanner.redact(tag)) } : {})
+      };
+      // The schema trims what it stores, so the dedup hash must use the trimmed values too.
+      const sanitized: KnowledgeObjectInput = {
+        ...redacted,
+        title: redacted.title.trim(),
+        content: redacted.content.trim(),
+        ...(typeof redacted.summary === 'string' ? { summary: redacted.summary.trim() } : {})
       };
       const hash = this.knowledgeHash(sanitized);
       const existing = this.knowledgeRepo.findByHash(sanitized.projectId, hash);

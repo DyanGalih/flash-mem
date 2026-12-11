@@ -4,6 +4,7 @@ import { ExtractionRuleRegistry } from '../../domain/entities/ExtractionRule';
 import { KnowledgeObjectInput } from '../../domain/entities/KnowledgeObject';
 import { KnowledgeService } from './KnowledgeService';
 import { SecretScanner } from '../../infrastructure/safety/SecretScanner';
+import { IndexingInputGuard } from '../../infrastructure/safety/IndexingInputGuard';
 
 export interface CaptureResult {
   captured: number;
@@ -13,7 +14,8 @@ export interface CaptureResult {
 export class CaptureOrchestrator {
   constructor(
     private readonly registry: ExtractionRuleRegistry,
-    private readonly knowledgeService: KnowledgeService
+    private readonly knowledgeService: KnowledgeService,
+    private readonly indexingInputGuard = new IndexingInputGuard()
   ) {}
 
   public captureFromWorkspace(workspaceRoot: string, projectId: string): CaptureResult {
@@ -64,7 +66,12 @@ export class CaptureOrchestrator {
               return m;
             });
           if (new RegExp(patternRegex, 'i').test(relative)) {
-            files.push(fullPath);
+            try {
+              this.indexingInputGuard.normalizeSourcePath(baseRoot, fullPath);
+              files.push(fullPath);
+            } catch {
+              // Ignored by .gitignore/.flash-mem-ignore, or outside the workspace root.
+            }
           }
         }
       }

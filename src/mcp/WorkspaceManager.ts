@@ -196,7 +196,11 @@ export class WorkspaceManager {
     registry.register(specKitExtractorRule);
     registry.register(architectureGuardExtractorRule);
     const captureOrchestrator = new CaptureOrchestrator(registry, knowledgeService);
-    const hybridSearchService = new HybridSearchService(knowledgeObjectRepo, knowledgeRelationshipRepo);
+    const hybridSearchService = new HybridSearchService(
+      knowledgeObjectRepo,
+      knowledgeRelationshipRepo,
+      () => configService.getConfig().retrieval
+    );
 
     const bundle: WorkspaceBundle = {
       workspaceRoot,

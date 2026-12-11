@@ -256,8 +256,12 @@ function createWorkspaceCompatibilityBundle(workspaceRoot: string): WorkspaceCom
   const knowledgeRelationshipRepo = new KnowledgeRelationshipRepository(db);
   const authorityChainRepo = new AuthorityChainRepository(db);
   const knowledgeObjectService = new KnowledgeService(knowledgeObjectRepo, knowledgeRelationshipRepo, authorityChainRepo, transactionRunner);
-  const hybridSearchService = new HybridSearchService(knowledgeObjectRepo, knowledgeRelationshipRepo);
   const configService = new ConfigService(workspaceRoot);
+  const hybridSearchService = new HybridSearchService(
+    knowledgeObjectRepo,
+    knowledgeRelationshipRepo,
+    () => configService.getConfig().retrieval
+  );
 
   return {
     db,

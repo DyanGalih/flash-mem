@@ -1,6 +1,7 @@
 import { KnowledgeObject } from '../../domain/entities/KnowledgeObject';
 import { KnowledgeRelationship } from '../../domain/entities/KnowledgeRelationship';
 import { KnowledgeSearchOptions, IKnowledgeObjectRepository, IKnowledgeRelationshipRepository } from '../../domain/repositories/interfaces';
+import { Config, DEFAULT_CONFIG } from '../../domain/entities/Config';
 import { computeScore } from '../../domain/scoring/AuthorityAwareRanking';
 import { graphWalk, DEFAULT_GRAPH_WALK_CONFIG } from '../../domain/retrieval/RelationshipGraphWalk';
 
@@ -32,13 +33,15 @@ export function computeMetadataScore(knowledgeType: string | undefined, query: s
 export class HybridSearchService {
   constructor(
     private readonly knowledgeRepo: IKnowledgeObjectRepository,
-    private readonly relationshipRepo: IKnowledgeRelationshipRepository
+    private readonly relationshipRepo: IKnowledgeRelationshipRepository,
+    private readonly getRetrievalConfig: () => Config['retrieval'] = () => DEFAULT_CONFIG.retrieval
   ) {}
 
   public search(options: KnowledgeSearchOptions): KnowledgeSearchResponse {
-    const limit = options.limit ?? 20;
+    const retrieval = this.getRetrievalConfig();
+    const limit = Math.min(options.limit ?? retrieval.defaultLimit, retrieval.maxResults);
 
-    const results = this.knowledgeRepo.search({ ...options, limit: limit * 2 });
+    const results = this.knowledgeRepo.search({ ...options, limit: limit * 2, ftsEnabled: retrieval.ftsEnabled });
 
     if (results.length === 0) {
       return { results: [], totalCount: 0, hasMore: false };
@@ -52,7 +55,7 @@ export class HybridSearchService {
         confidence: r.confidence ?? null,
         updatedAt: r.updatedAt,
         authorityLevel: r.authorityLevel,
-      });
+      }, retrieval.authorityBonus);
       return { ...r, score, expandedFromGraphWalk: false, tags: r.tags ?? [], relationships: r.relationships ?? [] };
     });
 
@@ -63,7 +66,7 @@ export class HybridSearchService {
   const expanded = graphWalk(
     topResults.map((r) => ({ id: r.id, score: r.score })),
     (id: string) => this.relationshipRepo.listForSource(id),
-    DEFAULT_GRAPH_WALK_CONFIG
+    { maxDepth: retrieval.relationshipExpansionLevels, decayFactor: DEFAULT_GRAPH_WALK_CONFIG.decayFactor }
   );
 
   for (const [id, info] of expanded) {
