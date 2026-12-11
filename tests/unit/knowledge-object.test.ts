@@ -175,5 +175,7 @@ describe('legacyCategoryToKnowledgeType', () => {
   it('fails closed for values outside the legacy category enum', () => {
     expect(legacyCategoryToKnowledgeType('task')).toBe('insight');
     expect(legacyCategoryToKnowledgeType('')).toBe('insight');
+    expect(legacyCategoryToKnowledgeType('constructor')).toBe('insight');
+    expect(legacyCategoryToKnowledgeType('__proto__')).toBe('insight');
   });
 });

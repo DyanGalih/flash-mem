@@ -825,4 +825,42 @@ describe('CLI Integration', () => {
       }
     }
   });
+
+  it('keeps backfill idempotent after a knowledge object is edited', async () => {
+    const originalFlashMemHome = process.env.FLASH_MEM_HOME;
+    process.env.FLASH_MEM_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'flash-cli-backfill-rerun-'));
+    try {
+      await execAsync(
+        `node ${cliScript} add --title "Editable store" --content "editable content" --category decision --source "docs/b.md" --project-path "${testWorkspace}"`
+      );
+
+      const dbPath = WorkspaceStorageResolver.resolveWorkspaceStorage(testWorkspace).dbPath;
+      const seed = createDatabaseConnection(dbPath);
+      try {
+        const projectId = seed.prepare('SELECT id FROM projects LIMIT 1').get().id;
+        seed.prepare(`
+          INSERT INTO memory_entries (id, project_id, title, content, category, source, confidence, content_hash, created_at, updated_at)
+          VALUES ('legacy-edited', ?, 'editable note', 'editable content', 'decision', 'docs/b.md', 50, 'legacy-hash-edited', 1, 1)
+        `).run(projectId);
+      } finally {
+        seed.close();
+      }
+
+      await execAsync(`node ${cliScript} migrate backfill "${testWorkspace}"`);
+
+      // A normal edit replaces the preserved legacy hash with the composite knowledge hash.
+      await execAsync(`node ${cliScript} knowledge update legacy-edited --content "edited content" --project-path "${testWorkspace}"`);
+
+      const { stdout, stderr } = await execAsync(`node ${cliScript} migrate backfill "${testWorkspace}"`);
+      expect(stderr).toBe('');
+      // Both rows (the `add` entry and legacy-edited) are already present, including the edited one.
+      expect(JSON.parse(stdout)).toMatchObject({ converted: 0, skipped: 2 });
+    } finally {
+      if (originalFlashMemHome === undefined) {
+        delete process.env.FLASH_MEM_HOME;
+      } else {
+        process.env.FLASH_MEM_HOME = originalFlashMemHome;
+      }
+    }
+  });
 });

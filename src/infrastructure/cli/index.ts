@@ -674,9 +674,10 @@ program
         let skipped = 0;
 
         for (const row of rows) {
+          // `update()` replaces the preserved legacy hash, so the id has to match too for reruns.
           const existing = db.prepare(
-            `SELECT id FROM knowledge_objects WHERE project_id = ? AND hash = ?`
-          ).get(project.id, row.contentHash);
+            `SELECT id FROM knowledge_objects WHERE project_id = ? AND (id = ? OR hash = ?)`
+          ).get(project.id, row.id, row.contentHash);
 
           if (existing) { skipped++; continue; }
 

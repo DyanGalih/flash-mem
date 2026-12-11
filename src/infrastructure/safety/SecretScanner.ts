@@ -112,13 +112,47 @@ export class SecretScanner {
     const matches: Array<{ start: number; end: number; category: string; priority: number }> = [];
     const seenMatches = new Set<string>();
 
+    // Key blocks span lines and can exceed the 100-char overlap, so a chunked scan can split one in half.
+    // A linear marker walk avoids that split and keeps the worst case linear on adversarial input.
+    const beginMarker = '-----BEGIN ';
+    const endMarker = '-----END ';
+    const keySuffix = 'PRIVATE KEY-----';
+    for (let cursor = 0; ;) {
+      const beginAt = value.indexOf(beginMarker, cursor);
+      if (beginAt === -1) {
+        break;
+      }
+      const labelAt = beginAt + beginMarker.length;
+      const labelEndAt = value.indexOf(keySuffix, labelAt);
+      if (labelEndAt === -1) {
+        break;
+      }
+      const label = value.slice(labelAt, labelEndAt);
+      if (label.includes('-') || label.includes('\n')) {
+        cursor = labelAt;
+        continue;
+      }
+      const endAt = value.indexOf(endMarker, labelEndAt + keySuffix.length);
+      const endSuffixAt = endAt === -1 ? -1 : value.indexOf(keySuffix, endAt + endMarker.length);
+      if (endSuffixAt === -1) {
+        break; // no closing marker further on, so nothing else can form a block
+      }
+      const end = endSuffixAt + keySuffix.length;
+      const key = `${beginAt}-${end}`;
+      if (!seenMatches.has(key)) {
+        seenMatches.add(key);
+        matches.push({ start: beginAt, end, category: SecretScanner.PATTERNS[0][2], priority: 0 });
+      }
+      cursor = end;
+    }
+
     const L = value.length;
     for (let startIdx = 0; startIdx < L; startIdx += CHUNK_SIZE) {
       const chunkEnd = Math.min(L, startIdx + CHUNK_SIZE + OVERLAP);
       const chunkText = value.substring(startIdx, chunkEnd);
 
-      let patternIdx = 0;
-      for (const [pattern, _replacement, category] of SecretScanner.PATTERNS) {
+      let patternIdx = 1;
+      for (const [pattern, _replacement, category] of SecretScanner.PATTERNS.slice(1)) {
         // Ensure global flag is set to avoid infinite loops with exec()
         const regex = pattern.global ? pattern : new RegExp(pattern.source, pattern.flags + 'g');
         regex.lastIndex = 0;

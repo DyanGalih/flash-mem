@@ -7,6 +7,13 @@ describe('SecretScanner', () => {
     expect(SecretScanner.redact(input)).toBe('key: [REDACTED_SECRET]');
   });
 
+  it('redacts private keys that straddle a chunk boundary', () => {
+    // 1600-char body: the block starts near the end of one chunk and finishes past the overlap window.
+    const pem = `-----BEGIN PRIVATE KEY-----\n${'MIIEowIBAAKCAQEA'.repeat(100)}\n-----END PRIVATE KEY-----`;
+    const prefix = 'x'.repeat(102350);
+    expect(SecretScanner.redact(`${prefix}${pem}tail value`)).toBe(`${prefix}[REDACTED_SECRET]tail value`);
+  });
+
   it('redacts AWS keys', () => {
     const input = 'my AWS key is AKIA1234567890ABCDEF';
     expect(SecretScanner.redact(input)).toBe('my AWS key is [REDACTED_SECRET]');

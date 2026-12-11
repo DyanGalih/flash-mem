@@ -28,7 +28,7 @@ const LEGACY_CATEGORY_TO_KNOWLEDGE_TYPE: Record<string, KnowledgeType> = {
  * match the enum pass through unchanged.
  */
 export function legacyCategoryToKnowledgeType(category: string): KnowledgeType {
-  if (LEGACY_CATEGORY_TO_KNOWLEDGE_TYPE[category]) {
+  if (Object.hasOwn(LEGACY_CATEGORY_TO_KNOWLEDGE_TYPE, category)) {
     return LEGACY_CATEGORY_TO_KNOWLEDGE_TYPE[category];
   }
   // `memory_entries.category` is not enum-constrained, so anything unknown fails closed to a valid type.

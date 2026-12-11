@@ -58,6 +58,8 @@ Flash-mem 1.0 centralizes per-workspace persistence under `~/.flash-mem/workspac
      echo "not copying: the source still has a -wal file; stop flash-mem and let it close the database cleanly first" >&2
    elif [ -z "$WORKSPACE_DIR" ]; then
      echo "not copying: the central workspace directory is unknown" >&2
+   elif [ -f "$TARGET-wal" ]; then
+     echo "not copying: the central database still has a -wal file; checkpoint it (see Crash recovery) and retry" >&2
    elif [ -f "$TARGET" ] && ! cp "$TARGET" "$TARGET.bak.$(date +%s)"; then
      echo "not copying: the existing central database could not be backed up" >&2
    else
@@ -65,6 +67,10 @@ Flash-mem 1.0 centralizes per-workspace persistence under `~/.flash-mem/workspac
      cp .flash-mem/flashmem.sqlite "$TARGET"
    fi
    ```
+
+### Crash recovery
+
+A `-wal` sidecar means the database was not closed cleanly, so it may still hold committed rows. Open it once with the version that owns it and let it exit: any pre-1.0 command that reads the workspace for `.flash-mem/flashmem.sqlite`, or any 1.0 command such as `flash-mem search recovery` for the central store. A clean close checkpoints the journal and deletes the sidecar, so re-run the block afterwards. Do not delete a `-wal` file by hand: the rows it still holds would be lost.
 
 ## Backfill
 
@@ -74,7 +80,7 @@ Convert legacy memory entries to knowledge objects:
 flash-mem migrate backfill .
 ```
 
-Maps `category` → `knowledge_type`, sets `authority_level = 'provisional'`, reuses existing content hash for idempotent dedup, and refreshes the FTS index.
+Maps `category` → `knowledge_type`, sets `authority_level = 'provisional'`, matches existing rows by their preserved id or content hash so re-running stays idempotent, and refreshes the FTS index.
 
 ## Rollback
 
@@ -91,6 +97,8 @@ To roll back to a pre-1.0 version that reads the repository-local database:
      echo "not rolling back: the central workspace directory is unknown" >&2
    elif [ -f "$WORKSPACE_DIR/flashmem.sqlite-wal" ]; then
      echo "not rolling back: the central database still has a -wal file; stop flash-mem and let it close the database cleanly first" >&2
+   elif [ -f "$LOCAL-wal" ]; then
+     echo "not rolling back: the repository-local database still has a -wal file; checkpoint it (see Crash recovery) and retry" >&2
    elif [ -f "$LOCAL" ] && ! cp "$LOCAL" "$LOCAL.bak.$(date +%s)"; then
      echo "not rolling back: the repository-local database could not be backed up" >&2
    else
