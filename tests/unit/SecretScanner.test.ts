@@ -7,6 +7,37 @@ describe('SecretScanner', () => {
     expect(SecretScanner.redact(input)).toBe('key: [REDACTED_SECRET]');
   });
 
+  it('redacts private keys that straddle a chunk boundary', () => {
+    // 1600-char body: the block starts near the end of one chunk and finishes past the overlap window.
+    const pem = `-----BEGIN PRIVATE KEY-----\n${'MIIEowIBAAKCAQEA'.repeat(100)}\n-----END PRIVATE KEY-----`;
+    const prefix = 'x'.repeat(102350);
+    expect(SecretScanner.redact(`${prefix}${pem}tail value`)).toBe(`${prefix}[REDACTED_SECRET]tail value`);
+  });
+
+  it('only closes a key block on a matching END label', () => {
+    const input = '-----BEGIN CERTIFICATE-----\nCERTBODY\n-----END CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----\nKEYBODY\n-----END PRIVATE KEY-----';
+
+    expect(SecretScanner.redact(input)).toBe(
+      '-----BEGIN CERTIFICATE-----\nCERTBODY\n-----END CERTIFICATE-----\n[REDACTED_SECRET]'
+    );
+  });
+
+  it('does not let a mismatched END label hide the next key block', () => {
+    const input = '-----BEGIN PRIVATE KEY-----\nREALSECRET\n-----END CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----\nSECONDSECRET\n-----END PRIVATE KEY-----';
+    const output = SecretScanner.redact(input);
+
+    expect(output).not.toContain('REALSECRET');
+    expect(output).not.toContain('SECONDSECRET');
+  });
+
+  it('stays linear on many unterminated BEGIN markers', () => {
+    const adversarial = '-----BEGIN '.repeat(170000) + 'PRIVATE KEY-----';
+    const startedAt = Date.now();
+
+    SecretScanner.redact(adversarial);
+    expect(Date.now() - startedAt).toBeLessThan(1000);
+  });
+
   it('redacts AWS keys', () => {
     const input = 'my AWS key is AKIA1234567890ABCDEF';
     expect(SecretScanner.redact(input)).toBe('my AWS key is [REDACTED_SECRET]');

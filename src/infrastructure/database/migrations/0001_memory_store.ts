@@ -9,16 +9,6 @@ function tableExists(db: Database.Database, tableName: string): boolean {
   return !!row;
 }
 
-function objectType(db: Database.Database, objectName: string): 'table' | 'view' | null {
-  const row = db.prepare(
-    "SELECT type FROM sqlite_master WHERE type IN ('table','view') AND name = ?"
-  ).get(objectName) as { type?: 'table' | 'view' } | undefined;
-  if (row?.type === 'table' || row?.type === 'view') {
-    return row.type;
-  }
-  return null;
-}
-
 function runWithBusyRetry(operationName: string, work: () => void, maxAttempts = 3): void {
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
@@ -191,17 +181,8 @@ export function initializeMemoryStoreSchema(db: Database.Database): void {
       )
     `).run();
 
-    // Legacy compatibility views over canonical tables.
-    const entriesTagsType = objectType(db, 'entries_tags');
-    if (entriesTagsType === 'table') {
-      db.prepare(`DROP TABLE entries_tags`).run();
-    }
-
-    const entriesType = objectType(db, 'entries');
-    if (entriesType === 'table') {
-      db.prepare(`DROP TABLE entries`).run();
-    }
-
+    // Legacy compatibility views over canonical tables. Existing legacy tables
+    // are left intact rather than destructively replaced.
     db.prepare(`
       CREATE VIEW IF NOT EXISTS entries AS
       SELECT
@@ -236,11 +217,6 @@ export function initializeMemoryStoreSchema(db: Database.Database): void {
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_shared_lessons_framework ON shared_lessons(framework)`).run();
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_shared_lessons_language ON shared_lessons(language)`).run();
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_shared_lessons_topic ON shared_lessons(topic)`).run();
-
-    const memoryEntriesViewType = objectType(db, 'memory_entries_view');
-    if (memoryEntriesViewType === 'table') {
-      db.prepare(`DROP TABLE memory_entries_view`).run();
-    }
 
     db.prepare(`
       CREATE VIEW IF NOT EXISTS memory_entries_view AS

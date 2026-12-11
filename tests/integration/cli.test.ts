@@ -1,4 +1,5 @@
 import * as fs from 'fs-extra';
+import * as os from 'os';
 import * as path from 'path';
 import * as readline from 'readline';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +13,7 @@ import { RelationshipRepository } from '../../src/infrastructure/database/reposi
 import { SourceDocumentRepository } from '../../src/infrastructure/database/repositories/SourceDocumentRepository';
 import { TagRepository } from '../../src/infrastructure/database/repositories/TagRepository';
 import { SqliteTransactionRunner } from '../../src/infrastructure/database/SqliteTransactionRunner';
+import { WorkspaceStorageResolver } from '../../src/infrastructure/safety/WorkspaceStorageResolver';
 
 vi.mock('readline', () => ({
   createInterface: vi.fn(),
@@ -152,10 +154,12 @@ describe('CLI Integration', () => {
   beforeEach(() => {
     fs.removeSync(testWorkspace);
     fs.ensureDirSync(testWorkspace);
+    fs.removeSync(WorkspaceStorageResolver.resolveWorkspaceStorage(testWorkspace).workspaceDir);
   });
 
   afterEach(() => {
     fs.removeSync(testWorkspace);
+    fs.removeSync(WorkspaceStorageResolver.resolveWorkspaceStorage(testWorkspace).workspaceDir);
   });
 
   it('should initialize a project and print plain text output on success', async () => {
@@ -266,7 +270,7 @@ describe('CLI Integration', () => {
 
   it('should export markdown backups from the CLI boundary', async () => {
     let exportCreatedAt = 0;
-    const dbFile = path.join(testWorkspace, '.flash-mem', 'flashmem.sqlite');
+    const dbFile = WorkspaceStorageResolver.resolveWorkspaceStorage(testWorkspace).dbPath;
     const db = createDatabaseConnection(dbFile);
     try {
       new SchemaMigrationService(db).ensureCurrentSchema();
@@ -308,7 +312,7 @@ describe('CLI Integration', () => {
   it('should prepare combined context through the compatibility CLI', async () => {
     await execAsync(`node ${cliScript} init "${testWorkspace}"`);
 
-    const dbFile = path.join(testWorkspace, '.flash-mem', 'flashmem.sqlite');
+    const dbFile = WorkspaceStorageResolver.resolveWorkspaceStorage(testWorkspace).dbPath;
     const db = createDatabaseConnection(dbFile);
     try {
       new SchemaMigrationService(db).ensureCurrentSchema();
@@ -377,7 +381,7 @@ describe('CLI Integration', () => {
   it('should store combined context directly in flash-mem when --store is used', async () => {
     await execAsync(`node ${cliScript} init "${testWorkspace}"`);
 
-    const dbFile = path.join(testWorkspace, '.flash-mem', 'flashmem.sqlite');
+    const dbFile = WorkspaceStorageResolver.resolveWorkspaceStorage(testWorkspace).dbPath;
     const db = createDatabaseConnection(dbFile);
     try {
       new SchemaMigrationService(db).ensureCurrentSchema();
@@ -508,7 +512,7 @@ describe('CLI Integration', () => {
     expect(stdout).toContain('Index rebuilt successfully!');
 
     // Verify it was indexed
-    const dbFile = path.join(testWorkspace, '.flash-mem', 'flashmem.sqlite');
+    const dbFile = WorkspaceStorageResolver.resolveWorkspaceStorage(testWorkspace).dbPath;
     const db = createDatabaseConnection(dbFile);
     try {
       const row = db.prepare(`SELECT * FROM memory_entries WHERE title = 'Decision: SQLite'`).get() as any;
@@ -530,7 +534,7 @@ describe('CLI Integration', () => {
     expect(stdout).toContain('ID:');
 
     // Verify it is in database
-    const dbFile = path.join(testWorkspace, '.flash-mem', 'flashmem.sqlite');
+    const dbFile = WorkspaceStorageResolver.resolveWorkspaceStorage(testWorkspace).dbPath;
     const db = createDatabaseConnection(dbFile);
     try {
       const row = db.prepare(`SELECT * FROM memory_entries WHERE title = 'CLI Memory'`).get() as any;
@@ -540,6 +544,26 @@ describe('CLI Integration', () => {
       expect(row.confidence).toBe(50);
     } finally {
       db.close();
+    }
+  });
+
+  it('should share the project identity between symlinked and canonical workspace paths', async () => {
+    const alias = path.join(os.tmpdir(), `flash-mem-cli-alias-${process.pid}-${Date.now()}`);
+    fs.symlinkSync(testWorkspace, alias, 'dir');
+
+    try {
+      const { stderr: addStderr } = await execAsync(
+        `node ${cliScript} knowledge add --title "Symlinked Knowledge" --content "Stored through an alias" --knowledge-type "decision" --project-path "${alias}"`
+      );
+      expect(addStderr).toBe('');
+
+      const { stdout, stderr } = await execAsync(
+        `node ${cliScript} knowledge search --query "Symlinked" --project-path "${testWorkspace}"`
+      );
+      expect(stderr).toBe('');
+      expect(JSON.parse(stdout).results).toHaveLength(1);
+    } finally {
+      fs.removeSync(alias);
     }
   });
 
@@ -640,7 +664,7 @@ describe('CLI Integration', () => {
     expect(stdout).toContain('Memory entry added successfully!');
     expect(stderr).toBe('');
 
-    const dbFile = path.join(testWorkspace, '.flash-mem', 'flashmem.sqlite');
+    const dbFile = WorkspaceStorageResolver.resolveWorkspaceStorage(testWorkspace).dbPath;
     const db = createDatabaseConnection(dbFile);
     try {
       const row = db.prepare(`SELECT * FROM memory_entries WHERE title = 'Interactive Title'`).get() as any;
@@ -671,7 +695,7 @@ describe('CLI Integration', () => {
     expect(result.success).toBe(true);
     expect(result.id).toBeTypeOf('string');
 
-    const dbFile = path.join(testWorkspace, '.flash-mem', 'flashmem.sqlite');
+    const dbFile = WorkspaceStorageResolver.resolveWorkspaceStorage(testWorkspace).dbPath;
     const db = createDatabaseConnection(dbFile);
     try {
       const row = db.prepare(`SELECT * FROM memory_entries WHERE title = 'Git Root Memory'`).get() as any;
@@ -753,5 +777,111 @@ describe('CLI Integration', () => {
     content = fs.readFileSync(antigravityPath, 'utf-8');
     expect(content).toContain('## Strict Governance');
     expect(content).toContain('Track provenance');
+  });
+
+  it('migrates a fresh central store when add runs before init', async () => {
+    const originalFlashMemHome = process.env.FLASH_MEM_HOME;
+    process.env.FLASH_MEM_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'flash-cli-fresh-'));
+    fs.ensureDirSync(path.join(testWorkspace, 'docs'));
+    fs.writeFileSync(path.join(testWorkspace, 'docs/a.md'), '# note\n');
+
+    try {
+      const added = await execAsync(
+        `node ${cliScript} add --title "Fresh store" --content "no init was run here" --category project --source "docs/a.md" --project-path "${testWorkspace}"`
+      );
+      expect(added.stderr).toBe('');
+      expect(added.stdout).toContain('Memory entry added successfully');
+
+      const searched = await execAsync(`node ${cliScript} search "Fresh store" --workspace "${testWorkspace}"`);
+      expect(searched.stderr).toBe('');
+      expect(searched.stdout).toContain('Fresh store');
+    } finally {
+      if (originalFlashMemHome === undefined) {
+        delete process.env.FLASH_MEM_HOME;
+      } else {
+        process.env.FLASH_MEM_HOME = originalFlashMemHome;
+      }
+    }
+  });
+
+  it('redacts secrets and normalizes categories while backfilling legacy rows', async () => {
+    const originalFlashMemHome = process.env.FLASH_MEM_HOME;
+    process.env.FLASH_MEM_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'flash-cli-backfill-'));
+    try {
+      await execAsync(
+        `node ${cliScript} add --title "Recent store" --content "recent content" --category decision --source "docs/a.md" --project-path "${testWorkspace}"`
+      );
+
+      const dbPath = WorkspaceStorageResolver.resolveWorkspaceStorage(testWorkspace).dbPath;
+      const db = createDatabaseConnection(dbPath);
+      try {
+        const projectId = db.prepare('SELECT id FROM projects LIMIT 1').get().id;
+        // A pre-redaction row: raw secret content and a category that is not a knowledge type.
+        db.prepare(`
+          INSERT INTO memory_entries (id, project_id, title, content, category, source, confidence, content_hash, created_at, updated_at)
+          VALUES ('legacy-raw', ?, 'old note', 'key AKIA1234567890ABCDEF here', 'incident', 'token=legacy-secret', 50, 'legacy-hash', 1, 1)
+        `).run(projectId);
+      } finally {
+        db.close();
+      }
+
+      const { stderr } = await execAsync(`node ${cliScript} migrate backfill "${testWorkspace}"`);
+      expect(stderr).toBe('');
+
+      const check = createDatabaseConnection(dbPath);
+      try {
+         const row = check.prepare('SELECT knowledge_type AS knowledgeType, content, authority_source AS authoritySource FROM knowledge_objects WHERE id = ?').get('legacy-raw');
+         expect(row.knowledgeType).toBe('insight');
+         expect(row.content).not.toContain('AKIA1234567890ABCDEF');
+         expect(row.authoritySource).not.toContain('legacy-secret');
+        expect(check.prepare('SELECT content FROM knowledge_fts WHERE entry_id = ?').get('legacy-raw').content).not.toContain('AKIA1234567890ABCDEF');
+      } finally {
+        check.close();
+      }
+    } finally {
+      if (originalFlashMemHome === undefined) {
+        delete process.env.FLASH_MEM_HOME;
+      } else {
+        process.env.FLASH_MEM_HOME = originalFlashMemHome;
+      }
+    }
+  });
+
+  it('keeps backfill idempotent after a knowledge object is edited', async () => {
+    const originalFlashMemHome = process.env.FLASH_MEM_HOME;
+    process.env.FLASH_MEM_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'flash-cli-backfill-rerun-'));
+    try {
+      await execAsync(
+        `node ${cliScript} add --title "Editable store" --content "editable content" --category decision --source "docs/b.md" --project-path "${testWorkspace}"`
+      );
+
+      const dbPath = WorkspaceStorageResolver.resolveWorkspaceStorage(testWorkspace).dbPath;
+      const seed = createDatabaseConnection(dbPath);
+      try {
+        const projectId = seed.prepare('SELECT id FROM projects LIMIT 1').get().id;
+        seed.prepare(`
+          INSERT INTO memory_entries (id, project_id, title, content, category, source, confidence, content_hash, created_at, updated_at)
+          VALUES ('legacy-edited', ?, 'editable note', 'editable content', 'decision', 'docs/b.md', 50, 'legacy-hash-edited', 1, 1)
+        `).run(projectId);
+      } finally {
+        seed.close();
+      }
+
+      await execAsync(`node ${cliScript} migrate backfill "${testWorkspace}"`);
+
+      // A normal edit replaces the preserved legacy hash with the composite knowledge hash.
+      await execAsync(`node ${cliScript} knowledge update legacy-edited --content "edited content" --project-path "${testWorkspace}"`);
+
+      const { stdout, stderr } = await execAsync(`node ${cliScript} migrate backfill "${testWorkspace}"`);
+      expect(stderr).toBe('');
+      // Both rows (the `add` entry and legacy-edited) are already present, including the edited one.
+      expect(JSON.parse(stdout)).toMatchObject({ converted: 0, skipped: 2 });
+    } finally {
+      if (originalFlashMemHome === undefined) {
+        delete process.env.FLASH_MEM_HOME;
+      } else {
+        process.env.FLASH_MEM_HOME = originalFlashMemHome;
+      }
+    }
   });
 });

@@ -126,9 +126,18 @@ Restore memory entries from exported markdown backup files back into the databas
 flash-mem restore-backup [path] [options]
 ```
 
+Restore is currently supported on POSIX platforms only. On Windows it fails closed
+because Node.js does not expose a safe no-follow file-open primitive for protecting
+this untrusted backup boundary.
+
 **Options:**
 * `-j, --json`: Output structured JSON.
 * `--workspace <path>`: The workspace root to restore into (defaults to `.`).
+
+Central storage assumes that the user controls the `${FLASH_MEM_HOME}` or home-directory
+parent and that it is not concurrently tampered with by another local process. Flash-mem
+rejects symlinked storage components and enforces private directory permissions, but does
+not provide atomic cross-platform protection against same-user replacement races.
 
 ---
 
@@ -180,3 +189,50 @@ Start the local MCP server over stdio to integrate with AI interfaces (such as C
 ```bash
 flash-mem mcp [path]
 ```
+
+---
+
+### 9. Migrate Backfill
+
+Convert legacy memory entries into typed knowledge objects (idempotent via content hash).
+
+```bash
+flash-mem migrate backfill [path]
+```
+
+**Options:**
+* `-j, --json`: Output structured JSON with `converted` and `skipped` counts.
+* `--dry-run`: Report planned backfill without writing to the database.
+
+---
+
+### 10. Knowledge Operations
+
+Interact with typed knowledge objects from the CLI.
+
+```bash
+flash-mem knowledge <action> [id] [options]
+```
+
+**Actions:**
+* `search`: Hybrid search over knowledge objects. Use `--query` and `--limit`; content is omitted unless `--full-content` is passed.
+* `get <id>`: Fetch a single knowledge object by ID.
+* `add`: Create a knowledge object. Use `--title`, `--content`, `--knowledge-type`.
+* `update <id>`: Update a knowledge object. Use `--title`/`--content` and `--change-reason`.
+* `delete <id>`: Soft delete a knowledge object.
+
+**Options:**
+* `--project-path <path>`: Workspace root path.
+
+---
+
+### 11. Config Operations
+
+Read and write the workspace configuration (`.flash-mem/config.json`).
+
+```bash
+flash-mem config get [key]
+flash-mem config set <key> <value>
+```
+
+Keys use dot-separated paths (e.g. `retrieval.maxResults`). Omit `key` in `get` to print the full config.

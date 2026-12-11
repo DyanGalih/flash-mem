@@ -1,10 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs-extra';
+import * as os from 'os';
 import * as path from 'path';
 import { IndexingInputGuard } from '../../src/infrastructure/safety/IndexingInputGuard';
 
 describe('IndexingInputGuard', () => {
   const tempDir = path.resolve(__dirname, '../../.tmp-indexing-guard-test');
+  let aliasHome: string | undefined;
   let guard: IndexingInputGuard;
 
   beforeEach(async () => {
@@ -13,6 +15,10 @@ describe('IndexingInputGuard', () => {
   });
 
   afterEach(async () => {
+    if (aliasHome) {
+      await fs.remove(aliasHome);
+      aliasHome = undefined;
+    }
     await fs.remove(tempDir);
   });
 
@@ -69,10 +75,46 @@ describe('IndexingInputGuard', () => {
     expect(result.warnings[0].category).toBe('AWS Access Key');
   });
 
+  it('redacts persisted source metadata and checksums after path validation', () => {
+    const secret = 'token=legacy-secret';
+    const result = guard.sanitizeSources(tempDir, [{
+      path: `docs/${secret}.md`,
+      checksum: secret,
+      title: 'Safe title',
+      content: 'Safe content',
+      category: 'project',
+      source: secret
+    }]);
+
+    expect(result.sources[0]).toMatchObject({
+      path: 'docs/[REDACTED_SECRET]',
+      checksum: '[REDACTED_SECRET]',
+      source: '[REDACTED_SECRET]'
+    });
+  });
+
   it('throws error when trying to normalize an ignored path', async () => {
     await fs.writeFile(path.join(tempDir, '.flash-mem-ignore'), 'ignored-file.md');
     
     expect(() => guard.normalizeSourcePath(tempDir, 'ignored-file.md')).toThrow(/Ignored source path/);
     expect(guard.normalizeSourcePath(tempDir, 'allowed-file.md')).toBe('allowed-file.md');
+  });
+
+  it('applies ignore rules to paths reached through a workspace alias', async () => {
+    await fs.writeFile(path.join(tempDir, '.gitignore'), 'private/\n');
+    await fs.ensureDir(path.join(tempDir, 'private'));
+    await fs.writeFile(path.join(tempDir, 'private/notes.md'), 'confidential');
+    await fs.writeFile(path.join(tempDir, 'safe.md'), 'public');
+    // The alias symlink stays outside the repository: repo-root symlinks are walked by other suites.
+    aliasHome = await fs.mkdtemp(path.join(os.tmpdir(), 'flash-mem-alias-'));
+    const alias = path.join(aliasHome, 'workspace-alias');
+    await fs.symlink(tempDir, alias, 'dir');
+
+    const result = guard.sanitizeSources(tempDir, [
+      { path: path.join(alias, 'private/notes.md'), checksum: '1', title: 'Notes', content: 'private', category: 'project' },
+      { path: path.join(alias, 'safe.md'), checksum: '2', title: 'Safe', content: 'public', category: 'project' }
+    ]);
+
+    expect(result.sources.map((s) => s.path)).toEqual(['safe.md']);
   });
 });

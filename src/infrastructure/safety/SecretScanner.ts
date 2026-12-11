@@ -112,13 +112,44 @@ export class SecretScanner {
     const matches: Array<{ start: number; end: number; category: string; priority: number }> = [];
     const seenMatches = new Set<string>();
 
+    // Key blocks span lines and can exceed the 100-char overlap, so a chunked scan can split one in half.
+    // One forward pass over the markers is linear, closes a block only on a matching END label, and
+    // fails closed on an unterminated block so a mismatched END can never leave key material exposed.
+    const markerPattern = /-----BEGIN ([^\n-]*PRIVATE KEY)-----|-----END ([^\n-]*PRIVATE KEY)-----/g;
+    let openBlock: { label: string; start: number } | null = null;
+    const recordBlock = (start: number, end: number) => {
+      const key = `${start}-${end}`;
+      if (seenMatches.has(key)) {
+        return;
+      }
+      seenMatches.add(key);
+      matches.push({ start, end, category: SecretScanner.PATTERNS[0][2], priority: 0 });
+    };
+    for (const marker of value.matchAll(markerPattern)) {
+      const markerAt = marker.index!;
+      if (marker[1] !== undefined) {
+        if (openBlock) {
+          recordBlock(openBlock.start, markerAt);
+        }
+        openBlock = { label: marker[1], start: markerAt };
+        continue;
+      }
+      if (openBlock && marker[2] === openBlock.label) {
+        recordBlock(openBlock.start, markerAt + marker[0].length);
+        openBlock = null;
+      }
+    }
+    if (openBlock) {
+      recordBlock(openBlock.start, value.length);
+    }
+
     const L = value.length;
     for (let startIdx = 0; startIdx < L; startIdx += CHUNK_SIZE) {
       const chunkEnd = Math.min(L, startIdx + CHUNK_SIZE + OVERLAP);
       const chunkText = value.substring(startIdx, chunkEnd);
 
-      let patternIdx = 0;
-      for (const [pattern, _replacement, category] of SecretScanner.PATTERNS) {
+      let patternIdx = 1;
+      for (const [pattern, _replacement, category] of SecretScanner.PATTERNS.slice(1)) {
         // Ensure global flag is set to avoid infinite loops with exec()
         const regex = pattern.global ? pattern : new RegExp(pattern.source, pattern.flags + 'g');
         regex.lastIndex = 0;

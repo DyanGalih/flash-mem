@@ -1,4 +1,5 @@
 import * as path from 'path';
+import * as fs from 'fs-extra';
 
 export class PathSanitizer {
   /**
@@ -6,7 +7,7 @@ export class PathSanitizer {
    * @param targetPath The input path (relative or absolute)
    */
   public static resolveRoot(targetPath: string): string {
-    return path.resolve(targetPath);
+    return this.resolveCanonicalPath(path.resolve(targetPath));
   }
 
   /**
@@ -16,8 +17,9 @@ export class PathSanitizer {
    * @param filePath The file or folder path to check
    */
   public static isWithinRoot(resolvedRoot: string, filePath: string): boolean {
-    const absoluteFilePath = path.resolve(filePath);
-    const relative = path.relative(resolvedRoot, absoluteFilePath);
+    const canonicalRoot = this.resolveCanonicalPath(path.resolve(resolvedRoot));
+    const canonicalFilePath = this.resolveCanonicalPath(path.resolve(filePath));
+    const relative = path.relative(canonicalRoot, canonicalFilePath);
 
     // If the path goes outside the root, the relative path will start with '..'
     return !relative.startsWith('..') && !path.isAbsolute(relative);
@@ -35,5 +37,43 @@ export class PathSanitizer {
       throw new Error(`Directory traversal detected: Path "${subPath}" escapes the workspace root "${resolvedRoot}"`);
     }
     return absolutePath;
+  }
+
+  private static resolveCanonicalPath(absolutePath: string): string {
+    const missingSegments: string[] = [];
+    let existingPath = absolutePath;
+
+    while (true) {
+      try {
+        const canonicalExistingPath = fs.realpathSync.native(existingPath);
+        return path.join(canonicalExistingPath, ...missingSegments);
+      } catch (error: any) {
+        if (error?.code !== 'ENOENT' && error?.code !== 'ENOTDIR') {
+          throw error;
+        }
+
+        // lstat detects broken symlinks that existsSync treats as missing.
+        if (error?.code === 'ENOENT') {
+          try {
+            if (fs.lstatSync(existingPath).isSymbolicLink()) {
+              throw new Error(`Unable to resolve path safely: "${absolutePath}"`);
+            }
+          } catch (lstatError: any) {
+            if (lstatError?.code !== 'ENOENT' && lstatError?.code !== 'ENOTDIR') {
+              throw lstatError;
+            }
+          }
+        }
+
+        const parentPath = path.dirname(existingPath);
+        if (parentPath === existingPath) {
+          break;
+        }
+        missingSegments.unshift(path.basename(existingPath));
+        existingPath = parentPath;
+      }
+    }
+
+    return path.join(existingPath, ...missingSegments);
   }
 }
