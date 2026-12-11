@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { computeScore } from '../../src/domain/scoring/AuthorityAwareRanking';
+import { ConfigSchema } from '../../src/domain/entities/Config';
 import { computeMetadataScore, HybridSearchService } from '../../src/application/services/HybridSearchService';
 import { graphWalk } from '../../src/domain/retrieval/RelationshipGraphWalk';
 import { KnowledgeRelationship } from '../../src/domain/entities/KnowledgeRelationship';
@@ -31,10 +32,32 @@ describe('AuthorityAwareRanking', () => {
       ftsScore: 0,
       metadataScore: 0,
       confidence: 0,
-      updatedAt: Date.now(),
+      updatedAt: 1_000_000,
       authorityLevel: 'legacy'
     };
-    expect(computeScore(legacy, { legacy: 500 }) - computeScore(legacy)).toBe(490);
+    vi.spyOn(Date, 'now').mockReturnValue(legacy.updatedAt);
+    try {
+      expect(computeScore(legacy, { legacy: 500 }) - computeScore(legacy)).toBe(490);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('applies a configured bonus to a persisted authority level', () => {
+    const definitive = {
+      ftsScore: 0,
+      metadataScore: 0,
+      confidence: 0,
+      updatedAt: 1_000_000,
+      authorityLevel: 'definitive'
+    };
+    vi.spyOn(Date, 'now').mockReturnValue(definitive.updatedAt);
+    try {
+      // Default definitive bonus is 200, so a configured 500 adds 300.
+      expect(computeScore(definitive, { definitive: 500 }) - computeScore(definitive)).toBe(300);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it('higher BM25 score increases composite score', () => {
@@ -47,6 +70,25 @@ describe('AuthorityAwareRanking', () => {
     const recent = computeScore({ ftsScore: 0, metadataScore: 0, confidence: null, updatedAt: Date.now(), authorityLevel: 'inferred' });
     const old = computeScore({ ftsScore: 0, metadataScore: 0, confidence: null, updatedAt: Date.now() - 86400000 * 200, authorityLevel: 'inferred' });
     expect(recent).toBeGreaterThan(old);
+  });
+});
+
+describe('retrieval authority config', () => {
+  it('keys bonuses by the persisted authority levels', () => {
+    const parsed = ConfigSchema.parse({ retrieval: { authorityBonus: { definitive: 500 } } });
+
+    expect(parsed.retrieval.authorityBonus).toEqual({
+      definitive: 500,
+      validated: 150,
+      provisional: 50,
+      deprecated: 0
+    });
+  });
+
+  it('ignores the old pre-persistence bonus keys', () => {
+    const parsed = ConfigSchema.parse({ retrieval: { authorityBonus: { authoritative: 999 } } });
+
+    expect(parsed.retrieval.authorityBonus.definitive).toBe(200);
   });
 });
 
@@ -166,7 +208,7 @@ describe('HybridSearchService token-conscious projection', () => {
         maxResults: 1,
         defaultLimit: 1,
         relationshipExpansionLevels: 0,
-        authorityBonus: { authoritative: 200, inferred: 100, contributed: 50, legacy: 10 }
+        authorityBonus: { definitive: 200, validated: 150, provisional: 50, deprecated: 0 }
       })
     );
 

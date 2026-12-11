@@ -21,6 +21,9 @@ export class CaptureOrchestrator {
   public captureFromWorkspace(workspaceRoot: string, projectId: string): CaptureResult {
     const result: CaptureResult = { captured: 0, skipped: 0 };
 
+    // A long-lived bundle would otherwise keep the ignore snapshot from its first capture.
+    this.indexingInputGuard.clearIgnoreCache();
+
     for (const rule of this.registry.getAll()) {
       const files = this.discoverFiles(workspaceRoot, rule.filePattern);
       
@@ -67,7 +70,7 @@ export class CaptureOrchestrator {
             });
           if (new RegExp(patternRegex, 'i').test(relative)) {
             try {
-              this.indexingInputGuard.normalizeSourcePath(baseRoot, fullPath);
+              this.indexingInputGuard.normalizeSourcePath(path.resolve(baseRoot), path.resolve(fullPath));
               files.push(fullPath);
             } catch {
               // Ignored by .gitignore/.flash-mem-ignore, or outside the workspace root.

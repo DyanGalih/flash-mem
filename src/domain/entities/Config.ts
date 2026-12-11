@@ -19,15 +19,15 @@ export const ConfigSchema = z.object({
     defaultLimit: z.number().int().positive().default(20),
     relationshipExpansionLevels: z.number().int().min(0).max(3).default(1),
     authorityBonus: z.object({
-      authoritative: z.number().int().default(200),
-      inferred: z.number().int().default(100),
-      contributed: z.number().int().default(50),
-      legacy: z.number().int().default(10),
+      definitive: z.number().int().default(200),
+      validated: z.number().int().default(150),
+      provisional: z.number().int().default(50),
+      deprecated: z.number().int().default(0),
     }).default({
-      authoritative: 200,
-      inferred: 100,
-      contributed: 50,
-      legacy: 10,
+      definitive: 200,
+      validated: 150,
+      provisional: 50,
+      deprecated: 0,
     }),
   }).default({
     ftsEnabled: true,
@@ -35,10 +35,10 @@ export const ConfigSchema = z.object({
     defaultLimit: 20,
     relationshipExpansionLevels: 1,
     authorityBonus: {
-      authoritative: 200,
-      inferred: 100,
-      contributed: 50,
-      legacy: 10,
+      definitive: 200,
+      validated: 150,
+      provisional: 50,
+      deprecated: 0,
     },
   }),
   capture: z.object({

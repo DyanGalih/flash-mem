@@ -113,37 +113,34 @@ export class SecretScanner {
     const seenMatches = new Set<string>();
 
     // Key blocks span lines and can exceed the 100-char overlap, so a chunked scan can split one in half.
-    // A linear marker walk avoids that split and keeps the worst case linear on adversarial input.
-    const beginMarker = '-----BEGIN ';
-    const endMarker = '-----END ';
-    const keySuffix = 'PRIVATE KEY-----';
-    for (let cursor = 0; ;) {
-      const beginAt = value.indexOf(beginMarker, cursor);
-      if (beginAt === -1) {
-        break;
+    // One forward pass over the markers is linear, closes a block only on a matching END label, and
+    // fails closed on an unterminated block so a mismatched END can never leave key material exposed.
+    const markerPattern = /-----BEGIN ([^\n-]*PRIVATE KEY)-----|-----END ([^\n-]*PRIVATE KEY)-----/g;
+    let openBlock: { label: string; start: number } | null = null;
+    const recordBlock = (start: number, end: number) => {
+      const key = `${start}-${end}`;
+      if (seenMatches.has(key)) {
+        return;
       }
-      const labelAt = beginAt + beginMarker.length;
-      const labelEndAt = value.indexOf(keySuffix, labelAt);
-      if (labelEndAt === -1) {
-        break;
-      }
-      const label = value.slice(labelAt, labelEndAt);
-      if (label.includes('-') || label.includes('\n')) {
-        cursor = labelAt;
+      seenMatches.add(key);
+      matches.push({ start, end, category: SecretScanner.PATTERNS[0][2], priority: 0 });
+    };
+    for (const marker of value.matchAll(markerPattern)) {
+      const markerAt = marker.index!;
+      if (marker[1] !== undefined) {
+        if (openBlock) {
+          recordBlock(openBlock.start, markerAt);
+        }
+        openBlock = { label: marker[1], start: markerAt };
         continue;
       }
-      const endAt = value.indexOf(endMarker, labelEndAt + keySuffix.length);
-      const endSuffixAt = endAt === -1 ? -1 : value.indexOf(keySuffix, endAt + endMarker.length);
-      if (endSuffixAt === -1) {
-        break; // no closing marker further on, so nothing else can form a block
+      if (openBlock && marker[2] === openBlock.label) {
+        recordBlock(openBlock.start, markerAt + marker[0].length);
+        openBlock = null;
       }
-      const end = endSuffixAt + keySuffix.length;
-      const key = `${beginAt}-${end}`;
-      if (!seenMatches.has(key)) {
-        seenMatches.add(key);
-        matches.push({ start: beginAt, end, category: SecretScanner.PATTERNS[0][2], priority: 0 });
-      }
-      cursor = end;
+    }
+    if (openBlock) {
+      recordBlock(openBlock.start, value.length);
     }
 
     const L = value.length;

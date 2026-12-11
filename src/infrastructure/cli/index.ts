@@ -676,19 +676,9 @@ program
 
         let converted = 0;
         let skipped = 0;
+        const ftsRepo = new KnowledgeObjectRepository(db);
 
-        for (const row of rows) {
-          // `update()` replaces the preserved legacy hash, so the id has to match too for reruns.
-          const existing = db.prepare(
-            `SELECT id FROM knowledge_objects WHERE project_id = ? AND (id = ? OR hash = ?)`
-          ).get(project.id, row.id, row.contentHash);
-
-          if (existing) { skipped++; continue; }
-
-          if (options.dryRun) { converted++; continue; }
-
-          const ftsRepo = new KnowledgeObjectRepository(db);
-
+        const insertAndIndex = db.transaction((row: any) => {
           db.prepare(`
             INSERT INTO knowledge_objects (
               id, project_id, knowledge_type, title, content, summary,
@@ -709,6 +699,20 @@ program
             row.createdAt, row.updatedAt
           );
           ftsRepo.refreshFtsIndex(row.id);
+        });
+
+        for (const row of rows) {
+          // `update()` replaces the preserved legacy hash, so the id has to match too for reruns.
+          const existing = db.prepare(
+            `SELECT id FROM knowledge_objects WHERE project_id = ? AND (id = ? OR hash = ?)`
+          ).get(project.id, row.id, row.contentHash);
+
+          if (existing) { skipped++; continue; }
+
+          if (options.dryRun) { converted++; continue; }
+
+          // Insert and index together, so a failed refresh rolls the row back and a retry redoes both.
+          insertAndIndex(row);
           converted++;
         }
 
@@ -718,6 +722,7 @@ program
       }
     } catch (err: any) {
       await writeStderr(`Error: ${err.message}\n`);
+      process.exitCode = 1;
     }
   });
 
@@ -744,7 +749,7 @@ program
       switch (action) {
         case 'search': {
           const hybrid = (bundle as any).hybridSearchService;
-          result = hybrid.search({ query: options.query, projectId: bundle.project.id, includeContent: !!options.fullContent, limit: options.limit ? parseInt(options.limit, 10) : 20 });
+          result = hybrid.search({ query: options.query, projectId: bundle.project.id, includeContent: !!options.fullContent, limit: options.limit ? parseInt(options.limit, 10) : undefined });
           break;
         }
         case 'get':

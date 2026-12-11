@@ -43,4 +43,29 @@ describe('CaptureOrchestrator workspace exclusions', () => {
     expect(extracted).toHaveLength(1);
     expect(extracted[0]).toContain('public.spec.md');
   });
+
+  it('re-reads ignore rules on each capture', () => {
+    fs.writeFileSync(path.join(workspaceRoot, 'public.spec.md'), '# public');
+    fs.writeFileSync(path.join(workspaceRoot, 'later.spec.md'), '# later');
+    const orchestrator = buildOrchestrator();
+
+    expect(orchestrator.captureFromWorkspace(workspaceRoot, 'p1')).toEqual({ captured: 2, skipped: 0 });
+
+    fs.writeFileSync(path.join(workspaceRoot, '.flash-mem-ignore'), 'later.spec.md\n');
+
+    expect(orchestrator.captureFromWorkspace(workspaceRoot, 'p1')).toEqual({ captured: 1, skipped: 0 });
+  });
+
+  it('applies directory exclusions when the workspace path is relative', () => {
+    fs.ensureDirSync(path.join(workspaceRoot, 'docs'));
+    fs.writeFileSync(path.join(workspaceRoot, 'docs', 'auth.spec.md'), '# secret');
+    fs.writeFileSync(path.join(workspaceRoot, 'public.spec.md'), '# public');
+    fs.writeFileSync(path.join(workspaceRoot, '.flash-mem-ignore'), 'docs/\n');
+    const relativeRoot = path.relative(process.cwd(), workspaceRoot);
+
+    const result = buildOrchestrator().captureFromWorkspace(relativeRoot, 'p1');
+
+    expect(result).toEqual({ captured: 1, skipped: 0 });
+    expect(extracted[0]).toContain('public.spec.md');
+  });
 });

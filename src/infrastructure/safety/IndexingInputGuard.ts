@@ -111,6 +111,11 @@ export class IndexingInputGuard {
     };
   }
 
+  /** Drop cached ignore files so exclusion edits apply to the next operation. */
+  public clearIgnoreCache(): void {
+    this.ignorePatternCache.clear();
+  }
+
   public normalizeSourcePath(projectRoot: string, sourcePath: string): string {
     const resolvedRoot = PathSanitizer.resolveRoot(projectRoot);
     const absolutePath = this.resolveSourcePath(resolvedRoot, sourcePath);
