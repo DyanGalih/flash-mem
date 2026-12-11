@@ -78,12 +78,22 @@ export class KnowledgeService {
    * Applies the existing secret-redaction policy at the knowledge write boundary. The scanner is
    * idempotent, so values already redacted by capture pass through unchanged.
    */
-  private static redact<T extends { title?: string; content?: string; summary?: string | null }>(input: T): T {
+  private static redact<T extends {
+    title?: string; content?: string; summary?: string | null;
+    authoritySource?: string | null; scopeProjects?: string | null; scopePaths?: string | null;
+    captureMethod?: string; captureTool?: string; extractionRule?: string | null;
+  }>(input: T): T {
     return {
       ...input,
       ...(input.title !== undefined ? { title: SecretScanner.redact(input.title) } : {}),
       ...(input.content !== undefined ? { content: SecretScanner.redact(input.content) } : {}),
-      ...(typeof input.summary === 'string' ? { summary: SecretScanner.redact(input.summary) } : {})
+      ...(typeof input.summary === 'string' ? { summary: SecretScanner.redact(input.summary) } : {}),
+      ...(typeof input.authoritySource === 'string' ? { authoritySource: SecretScanner.redact(input.authoritySource) } : {}),
+      ...(typeof input.scopeProjects === 'string' ? { scopeProjects: SecretScanner.redact(input.scopeProjects) } : {}),
+      ...(typeof input.scopePaths === 'string' ? { scopePaths: SecretScanner.redact(input.scopePaths) } : {}),
+      ...(input.captureMethod !== undefined ? { captureMethod: SecretScanner.redact(input.captureMethod) } : {}),
+      ...(input.captureTool !== undefined ? { captureTool: SecretScanner.redact(input.captureTool) } : {}),
+      ...(typeof input.extractionRule === 'string' ? { extractionRule: SecretScanner.redact(input.extractionRule) } : {})
     };
   }
 

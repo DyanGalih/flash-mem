@@ -196,6 +196,7 @@ function normalizePathArg(target: string | undefined, fallback = '.'): string {
 }
 
 function createWorkspaceCompatibilityBundle(workspaceRoot: string): WorkspaceCompatibilityBundle {
+  workspaceRoot = PathSanitizer.resolveRoot(workspaceRoot);
   const storageInfo = WorkspaceStorageResolver.ensureWorkspaceStorageInitialized(workspaceRoot);
   const db = createDatabaseConnection(storageInfo.dbPath);
   const schemaMigrationService = new SchemaMigrationService(db);
@@ -693,7 +694,7 @@ program
             row.id, row.projectId, legacyCategoryToKnowledgeType(row.category),
             SecretScanner.redact(row.title), SecretScanner.redact(row.content),
             row.summary == null ? row.summary : SecretScanner.redact(row.summary),
-            'provisional', row.source, row.confidence,
+            'provisional', SecretScanner.redact(row.source), row.confidence,
             'unknown', 'project', 'deterministic', 'flash-mem-v1-migration',
             row.contentHash, row.sourceDocumentId,
             row.createdAt, row.updatedAt
@@ -1481,7 +1482,7 @@ program
 
 program
   .command('restore-backup')
-  .description('Restore memory entries from markdown backup files')
+  .description('Restore memory entries from markdown backup files (POSIX platforms only)')
   .argument('[path]', 'Path to the backup directory (defaults to .flash-mem/exports relative to workspace root)')
   .option('-j, --json', 'Output structured JSON instead of plain text')
   .option('--workspace <path>', 'The workspace root to restore into (defaults to current working directory)', '.')
@@ -1489,17 +1490,20 @@ program
     const useJson = !!options.json;
 
     try {
-      const workspaceRoot = path.resolve(process.cwd(), options.workspace ?? '.');
+      const workspaceRoot = PathSanitizer.resolveRoot(path.resolve(process.cwd(), options.workspace ?? '.'));
       if (!fs.existsSync(workspaceRoot) || !fs.statSync(workspaceRoot).isDirectory()) {
         throw new Error(`Workspace path "${workspaceRoot}" does not exist or is not a directory`);
       }
 
-      const storageInfo = WorkspaceStorageResolver.ensureWorkspaceStorageInitialized(workspaceRoot);
-
       // Resolve backup directory: explicit arg or default .flash-mem/exports
       const backupDirectory = dirArg
-        ? path.resolve(process.cwd(), dirArg)
+        ? path.resolve(workspaceRoot, dirArg)
         : PathSanitizer.sanitizeSubPath(workspaceRoot, '.flash-mem/exports');
+      if (!PathSanitizer.isWithinRoot(workspaceRoot, backupDirectory)) {
+        throw new Error(`Backup directory "${backupDirectory}" escapes the workspace root "${workspaceRoot}"`);
+      }
+
+      const storageInfo = WorkspaceStorageResolver.ensureWorkspaceStorageInitialized(workspaceRoot);
 
       const db = createDatabaseConnection(storageInfo.dbPath);
       try {

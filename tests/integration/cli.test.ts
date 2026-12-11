@@ -547,6 +547,26 @@ describe('CLI Integration', () => {
     }
   });
 
+  it('should share the project identity between symlinked and canonical workspace paths', async () => {
+    const alias = path.join(os.tmpdir(), `flash-mem-cli-alias-${process.pid}-${Date.now()}`);
+    fs.symlinkSync(testWorkspace, alias, 'dir');
+
+    try {
+      const { stderr: addStderr } = await execAsync(
+        `node ${cliScript} knowledge add --title "Symlinked Knowledge" --content "Stored through an alias" --knowledge-type "decision" --project-path "${alias}"`
+      );
+      expect(addStderr).toBe('');
+
+      const { stdout, stderr } = await execAsync(
+        `node ${cliScript} knowledge search --query "Symlinked" --project-path "${testWorkspace}"`
+      );
+      expect(stderr).toBe('');
+      expect(JSON.parse(stdout).results).toHaveLength(1);
+    } finally {
+      fs.removeSync(alias);
+    }
+  });
+
   it('should output JSON when --json option is passed', async () => {
     await execAsync(`node ${cliScript} init "${testWorkspace}"`);
     const { stdout, stderr } = await execAsync(
@@ -799,7 +819,7 @@ describe('CLI Integration', () => {
         // A pre-redaction row: raw secret content and a category that is not a knowledge type.
         db.prepare(`
           INSERT INTO memory_entries (id, project_id, title, content, category, source, confidence, content_hash, created_at, updated_at)
-          VALUES ('legacy-raw', ?, 'old note', 'key AKIA1234567890ABCDEF here', 'incident', 'docs/a.md', 50, 'legacy-hash', 1, 1)
+          VALUES ('legacy-raw', ?, 'old note', 'key AKIA1234567890ABCDEF here', 'incident', 'token=legacy-secret', 50, 'legacy-hash', 1, 1)
         `).run(projectId);
       } finally {
         db.close();
@@ -810,9 +830,10 @@ describe('CLI Integration', () => {
 
       const check = createDatabaseConnection(dbPath);
       try {
-        const row = check.prepare('SELECT knowledge_type AS knowledgeType, content FROM knowledge_objects WHERE id = ?').get('legacy-raw');
-        expect(row.knowledgeType).toBe('insight');
-        expect(row.content).not.toContain('AKIA1234567890ABCDEF');
+         const row = check.prepare('SELECT knowledge_type AS knowledgeType, content, authority_source AS authoritySource FROM knowledge_objects WHERE id = ?').get('legacy-raw');
+         expect(row.knowledgeType).toBe('insight');
+         expect(row.content).not.toContain('AKIA1234567890ABCDEF');
+         expect(row.authoritySource).not.toContain('legacy-secret');
         expect(check.prepare('SELECT content FROM knowledge_fts WHERE entry_id = ?').get('legacy-raw').content).not.toContain('AKIA1234567890ABCDEF');
       } finally {
         check.close();

@@ -34,7 +34,9 @@ async function exportWorkspace(workspaceRoot: string, dbFile: string): Promise<s
   }
 }
 
-describe('Markdown Restore — Integration (export → restore cycle)', () => {
+const restoreDescribe = process.platform === 'win32' ? describe.skip : describe;
+
+restoreDescribe('Markdown Restore — Integration (export → restore cycle)', () => {
   let tmpDir: string;
   let workspaceRoot: string;
   let dbFile: string;

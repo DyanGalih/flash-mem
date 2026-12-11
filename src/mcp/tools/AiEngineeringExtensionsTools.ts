@@ -6,6 +6,7 @@ import { MemorySearchService } from '../../application/services/MemorySearchServ
 import { ProjectRepository } from '../../infrastructure/database/repositories/ProjectRepository';
 import { AiEngineeringExtensionsService } from '../../application/services/AiEngineeringExtensionsService';
 import { WorkspaceManager } from "../WorkspaceManager";
+import { WorkspacePathResolver } from '../WorkspacePathResolver';
 
 export const prepareContextInputSchema = z.object({
     project_path: z.string().min(1).describe("Absolute path to the workspace root"),
@@ -20,7 +21,12 @@ export const prepareContextInputSchema = z.object({
 export const memorySynthesisInputSchema = z.object({
     project_path: z.string().min(1).describe("Absolute path to the workspace root"),
     workspaceRoot: z.string().min(1).optional(),
+  projectRoot: z.string().min(1).optional(),
+  cwd: z.string().min(1).optional(),
+  path: z.string().min(1).optional(),
+  targetDirectory: z.string().min(1).optional(),
   featurePath: z.string().min(1).optional(),
+  feature: z.string().min(1).optional(),
   query: z.string().min(1).optional(),
   tokenBudget: z.number().int().positive().optional()
 });
@@ -36,7 +42,12 @@ export const docSynthesisInputSchema = z.object({
 export const tokenReportInputSchema = z.object({
     project_path: z.string().min(1).describe("Absolute path to the workspace root"),
     workspaceRoot: z.string().min(1).optional(),
+  projectRoot: z.string().min(1).optional(),
+  cwd: z.string().min(1).optional(),
+  path: z.string().min(1).optional(),
+  targetDirectory: z.string().min(1).optional(),
   featurePath: z.string().min(1).optional(),
+  feature: z.string().min(1).optional(),
   query: z.string().min(1).optional()
 });
 
@@ -126,32 +137,21 @@ export const aiEngineeringExtensionsMemoryInitProjectInputSchema = z.object({
   framework: z.string().min(1).optional()
 });
 
-function resolveWorkspaceRoot(inputWorkspaceRoot: string | undefined, fallback: string, inputCwd?: string): string {
-  const isHome = (p: string) => p === process.env.HOME || p === process.env.USERPROFILE;
-  const envWorkspace = process.env.WORKSPACE_ROOT || process.env.cwd || process.env.CWD;
-  const resolved = inputWorkspaceRoot ?? inputCwd ?? envWorkspace;
-  if (resolved) {
-    return resolved;
-  }
-  const cwd = process.cwd();
-  if (!isHome(cwd)) {
-    return cwd;
-  }
-  return fallback;
+function resolveWorkspaceRoot(projectPath: string, inputWorkspaceRoot?: string): string {
+  return WorkspacePathResolver.resolveRootAlias(projectPath, inputWorkspaceRoot);
 }
 
-function resolveCompatibilityWorkspaceRoot(input: { workspaceRoot?: string; projectRoot?: string; path?: string; targetDirectory?: string; cwd?: string }, fallback: string): string {
-  const isHome = (p: string) => p === process.env.HOME || p === process.env.USERPROFILE;
-  const envWorkspace = process.env.WORKSPACE_ROOT || process.env.cwd || process.env.CWD;
-  const resolved = input.workspaceRoot ?? input.projectRoot ?? input.cwd ?? input.path ?? input.targetDirectory ?? envWorkspace;
-  if (resolved) {
-    return resolved;
-  }
-  const cwd = process.cwd();
-  if (!isHome(cwd)) {
-    return cwd;
-  }
-  return fallback;
+function resolveCompatibilityWorkspaceRoot(
+  projectPath: string,
+  input: { workspaceRoot?: string; projectRoot?: string; path?: string; targetDirectory?: string; cwd?: string }
+): string {
+  return WorkspacePathResolver.resolveRootAliases(projectPath, [
+    ['workspaceRoot', input.workspaceRoot],
+    ['projectRoot', input.projectRoot],
+    ['cwd', input.cwd],
+    ['path', input.path],
+    ['targetDirectory', input.targetDirectory]
+  ]);
 }
 
 function resolveFeatureScope(input: { featurePath?: string; feature?: string }): string | undefined {
@@ -173,12 +173,12 @@ function prepareTokenReportContext(
   });
 }
 
-function resolveProjectId(input: { projectId?: string; workspaceRoot?: string; projectRoot?: string }, projectRepository: ProjectRepository, fallbackWorkspaceRoot: string): string {
+function resolveProjectId(input: { projectId?: string; workspaceRoot?: string; projectRoot?: string }, projectRepository: ProjectRepository, projectPath: string): string {
   if (input.projectId) {
     return input.projectId;
   }
 
-  const workspaceRoot = resolveCompatibilityWorkspaceRoot(input, fallbackWorkspaceRoot);
+  const workspaceRoot = resolveCompatibilityWorkspaceRoot(projectPath, input);
   const existing = projectRepository.findByRootPath(workspaceRoot);
   return (existing ?? projectRepository.upsertByRootPath(workspaceRoot, path.basename(workspaceRoot) || 'workspace')).id;
 }
@@ -190,10 +190,12 @@ export function createPrepareContextTool(manager: WorkspaceManager) {
     schema: prepareContextInputSchema,
     responseFormat: 'toon' as const,
     execute: (input: z.infer<typeof prepareContextInputSchema>) => {
-      const service = manager.getBundle(input.project_path).compatibilityService;
+      const workspaceRoot = resolveWorkspaceRoot(input.project_path, input.workspaceRoot);
+      const featurePath = WorkspacePathResolver.resolveContainedPath(input.project_path, input.featurePath);
+      const service = manager.getBundle(workspaceRoot).compatibilityService;
       return service.prepareContext({
-            workspaceRoot: resolveWorkspaceRoot(input.workspaceRoot, input.project_path),
-            featurePath: input.featurePath,
+            workspaceRoot,
+            featurePath,
             query: input.query,
             tokenBudget: input.tokenBudget,
             writeArtifacts: input.writeArtifacts,
@@ -210,10 +212,13 @@ export function createMemorySynthesisTool(manager: WorkspaceManager) {
     schema: memorySynthesisInputSchema,
     responseFormat: 'markdown' as const,
     execute: (input: z.infer<typeof memorySynthesisInputSchema>) => {
-      const service = manager.getBundle(input.project_path).memorySynthesisService;
+      const workspaceRoot = resolveCompatibilityWorkspaceRoot(input.project_path, input);
+      const featureScope = resolveFeatureScope(input);
+      const featurePath = WorkspacePathResolver.resolveContainedPath(input.project_path, featureScope);
+      const service = manager.getBundle(workspaceRoot).memorySynthesisService;
       return service.buildFeatureSynthesis({
-            workspaceRoot: resolveWorkspaceRoot(input.workspaceRoot, input.project_path),
-            query: input.query ?? input.featurePath,
+            workspaceRoot,
+            query: input.query ?? (featureScope ? path.relative(workspaceRoot, featurePath) : undefined),
             tokenBudget: input.tokenBudget,
             resultLimit: 4
           });
@@ -226,9 +231,10 @@ export function createInitProjectTool(manager: WorkspaceManager) {
     description: 'Initialize an SDD memory project profile.',
     schema: aiEngineeringExtensionsMemoryInitProjectInputSchema,
     execute: (input: z.infer<typeof aiEngineeringExtensionsMemoryInitProjectInputSchema>) => {
-      const service = manager.getBundle(input.project_path).compatibilityService;
+      const workspaceRoot = resolveCompatibilityWorkspaceRoot(input.project_path, input);
+      const service = manager.getBundle(workspaceRoot).compatibilityService;
       return service.initProject({
-        workspaceRoot: resolveCompatibilityWorkspaceRoot(input, input.project_path),
+        workspaceRoot,
         language: input.language,
         framework: input.framework
       });
@@ -242,10 +248,12 @@ export function createDocSynthesisTool(manager: WorkspaceManager) {
     schema: docSynthesisInputSchema,
     responseFormat: 'markdown' as const,
     execute: (input: z.infer<typeof docSynthesisInputSchema>) => {
-      const service = manager.getBundle(input.project_path).docSynthesisService;
+      const workspaceRoot = resolveWorkspaceRoot(input.project_path, input.workspaceRoot);
+      const featurePath = WorkspacePathResolver.resolveContainedPath(input.project_path, input.featurePath);
+      const service = manager.getBundle(workspaceRoot).docSynthesisService;
       return service.buildDocSynthesis({
-            workspaceRoot: resolveWorkspaceRoot(input.workspaceRoot, input.project_path),
-            featurePath: input.featurePath,
+            workspaceRoot,
+            featurePath,
             limit: input.limit
           });
     }
@@ -259,11 +267,16 @@ export function createTokenReportTool(manager: WorkspaceManager) {
     schema: tokenReportInputSchema,
     responseFormat: 'toon' as const,
     execute: (input: z.infer<typeof tokenReportInputSchema>) => {
-      const service = manager.getBundle(input.project_path).compatibilityService;
-          const prepared = prepareTokenReportContext(
+      const workspaceRoot = resolveCompatibilityWorkspaceRoot(input.project_path, input);
+      const featurePath = WorkspacePathResolver.resolveContainedPath(
+        input.project_path,
+        resolveFeatureScope(input)
+      );
+      const service = manager.getBundle(workspaceRoot).compatibilityService;
+      const prepared = prepareTokenReportContext(
             service,
-            resolveWorkspaceRoot(input.workspaceRoot, input.project_path),
-            input.featurePath,
+            workspaceRoot,
+            featurePath,
             input.query,
             undefined
           );
@@ -283,9 +296,10 @@ export function createPromoteSharedLessonTool(manager: WorkspaceManager) {
     description: 'Promote a lesson into shared memory.',
     schema: promoteSharedLessonInputSchema,
     execute: (input: z.infer<typeof promoteSharedLessonInputSchema>) => {
-      const service = manager.getBundle(input.project_path).compatibilityService;
+      const workspaceRoot = resolveWorkspaceRoot(input.project_path, input.workspaceRoot);
+      const service = manager.getBundle(workspaceRoot).compatibilityService;
       return service.promoteLesson({
-            workspaceRoot: resolveWorkspaceRoot(input.workspaceRoot, input.project_path),
+            workspaceRoot,
             topic: input.topic,
             lesson: input.lesson,
             framework: input.framework,
@@ -301,9 +315,10 @@ export function createSyncSharedLessonsTool(manager: WorkspaceManager) {
     description: 'Sync shared lessons into the local review file.',
     schema: syncSharedLessonsInputSchema,
     execute: (input: z.infer<typeof syncSharedLessonsInputSchema>) => {
-      const service = manager.getBundle(input.project_path).compatibilityService;
+      const workspaceRoot = resolveWorkspaceRoot(input.project_path, input.workspaceRoot);
+      const service = manager.getBundle(workspaceRoot).compatibilityService;
       return service.syncSharedLessons({
-            workspaceRoot: resolveWorkspaceRoot(input.workspaceRoot, input.project_path),
+            workspaceRoot,
             framework: input.framework,
             language: input.language,
             limit: input.limit

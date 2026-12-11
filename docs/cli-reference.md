@@ -126,9 +126,18 @@ Restore memory entries from exported markdown backup files back into the databas
 flash-mem restore-backup [path] [options]
 ```
 
+Restore is currently supported on POSIX platforms only. On Windows it fails closed
+because Node.js does not expose a safe no-follow file-open primitive for protecting
+this untrusted backup boundary.
+
 **Options:**
 * `-j, --json`: Output structured JSON.
 * `--workspace <path>`: The workspace root to restore into (defaults to `.`).
+
+Central storage assumes that the user controls the `${FLASH_MEM_HOME}` or home-directory
+parent and that it is not concurrently tampered with by another local process. Flash-mem
+rejects symlinked storage components and enforces private directory permissions, but does
+not provide atomic cross-platform protection against same-user replacement races.
 
 ---
 

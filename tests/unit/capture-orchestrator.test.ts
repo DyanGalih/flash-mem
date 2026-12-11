@@ -68,4 +68,25 @@ describe('CaptureOrchestrator workspace exclusions', () => {
     expect(result).toEqual({ captured: 1, skipped: 0 });
     expect(extracted[0]).toContain('public.spec.md');
   });
+
+  it('normalizes Windows-style relative paths before matching policy globs', () => {
+    const policyPath = path.join(workspaceRoot, '.architecture-guard\\policies\\security.yml');
+    fs.ensureDirSync(path.dirname(policyPath));
+    fs.writeFileSync(policyPath, 'domain: security\nrequires: safe paths\n');
+
+    const registry = new ExtractionRuleRegistry();
+    registry.register({
+      name: 'policy',
+      sourceType: 'policy',
+      filePattern: '**/.architecture-guard/**/*.{yaml,yml}',
+      extract: (_content, filePath, projectId) => {
+        extracted.push(filePath);
+        return [{ projectId, knowledgeType: 'constraint', title: path.basename(filePath), content: 'body' }];
+      }
+    });
+    const orchestrator = new CaptureOrchestrator(registry, { create: () => ({}) } as any);
+
+    expect(orchestrator.captureFromWorkspace(workspaceRoot, 'p1')).toEqual({ captured: 1, skipped: 0 });
+    expect(extracted).toHaveLength(1);
+  });
 });

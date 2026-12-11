@@ -98,7 +98,9 @@ export class IndexingInputGuard {
 
       sanitized.push({
         ...source,
-        path: relativePath,
+        path: this.redactSecrets(relativePath),
+        checksum: this.redactSecrets(source.checksum),
+        source: source.source ? this.redactSecrets(source.source) : source.source,
         title: this.redactSecrets(source.title),
         content: this.redactSecrets(source.content),
         tags: source.tags?.map((tag) => this.redactSecrets(tag))

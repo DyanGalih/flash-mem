@@ -58,7 +58,7 @@ export class CaptureOrchestrator {
         if (entry.isDirectory() && (!entry.name.startsWith('.') || entry.name === '.architecture-guard')) {
           files.push(...this.discoverFiles(fullPath, pattern, baseRoot));
         } else if (entry.isFile()) {
-          const relative = path.relative(baseRoot, fullPath);
+          const relative = path.relative(baseRoot, fullPath).replace(/\\/g, '/');
           const patternRegex = pattern
             .replace(/\{([^}]+)\}/g, (_, choices) => `(?:${choices.split(',').join('|')})`)
             .replace(/\*\*\/?|\*|\./g, m => {

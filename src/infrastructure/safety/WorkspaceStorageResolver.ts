@@ -81,14 +81,9 @@ export class WorkspaceStorageResolver {
     const resolvedRoot = PathSanitizer.resolveRoot(workspaceRootInput);
     const realRoot = fs.existsSync(resolvedRoot) ? fs.realpathSync.native(resolvedRoot) : resolvedRoot;
 
-    if (!fs.existsSync(info.workspaceDir)) {
-      fs.ensureDirSync(info.workspaceDir);
-      try {
-        fs.chmodSync(info.workspaceDir, 0o700);
-      } catch {
-        // Platform or permission fallback
-      }
-    }
+    this.ensurePrivateDirectory(this.getCentralStorageRoot());
+    this.ensurePrivateDirectory(this.getWorkspacesDirectory());
+    this.ensurePrivateDirectory(info.workspaceDir);
 
     const now = Date.now();
     let metadata: WorkspaceMetadata;
@@ -116,5 +111,38 @@ export class WorkspaceStorageResolver {
 
     fs.writeJsonSync(info.metadataPath, metadata, { spaces: 2 });
     return info;
+  }
+
+  private static ensurePrivateDirectory(directory: string): void {
+    const absoluteDirectory = path.resolve(directory);
+    const root = path.parse(absoluteDirectory).root;
+    let current = root;
+
+    for (const segment of path.relative(root, absoluteDirectory).split(path.sep).filter(Boolean)) {
+      current = path.join(current, segment);
+      try {
+        fs.mkdirSync(current);
+      } catch (error: any) {
+        if (error?.code !== 'EEXIST') {
+          throw error;
+        }
+      }
+
+      const stat = fs.lstatSync(current);
+      if (stat.isSymbolicLink()) {
+        throw new Error(`Central storage directory must not contain symbolic links: "${current}"`);
+      }
+      if (!stat.isDirectory()) {
+        throw new Error(`Central storage path is not a directory: "${current}"`);
+      }
+    }
+
+    try {
+      fs.chmodSync(directory, 0o700);
+    } catch (error) {
+      if (process.platform !== 'win32') {
+        throw error;
+      }
+    }
   }
 }

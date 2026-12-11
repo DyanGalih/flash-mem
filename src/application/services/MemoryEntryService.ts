@@ -48,30 +48,52 @@ export class MemoryEntryService {
       }
     }
 
+    const normalizedSourceDocumentPath = input.sourceDocumentPath
+      ? this.indexingInputGuard.normalizeSourcePath(project.rootPath, input.sourceDocumentPath)
+      : undefined;
     const redactedTitle = SecretScanner.redact(input.title);
     const redactedContent = SecretScanner.redact(input.content);
+    const redactedSource = SecretScanner.redact(input.source);
+    const redactedRelatedFiles = input.relatedFiles?.map((file) => SecretScanner.redact(file));
+    const redactedTags = (input.tags ?? []).map((tag) => SecretScanner.redact(tag));
+    const redactedSourceDocumentPath = normalizedSourceDocumentPath
+      ? SecretScanner.redact(normalizedSourceDocumentPath)
+      : undefined;
+    const redactedSourceChecksum = input.sourceChecksum !== undefined
+      ? SecretScanner.redact(input.sourceChecksum)
+      : undefined;
     const summaryVal = input.summary !== undefined && input.summary !== null
       ? SecretScanner.redact(input.summary)
       : MemoryEntryService.extractSummary(redactedContent);
 
     const work = () => {
-      const sourceDocumentId = this.resolveSourceDocumentId(project, input);
+      const persistedInput = {
+        ...input,
+        title: redactedTitle,
+        content: redactedContent,
+        source: redactedSource,
+        relatedFiles: redactedRelatedFiles,
+        tags: redactedTags,
+        sourceDocumentPath: redactedSourceDocumentPath,
+        sourceChecksum: redactedSourceChecksum
+      };
+      const sourceDocumentId = this.resolveSourceDocumentId(project, persistedInput);
       const entry = this.memoryEntryRepository.create({
         projectId: project.id,
         title: redactedTitle,
         content: redactedContent,
         category: input.category,
-        source: input.source,
+        source: redactedSource,
         confidence: input.confidence,
         summary: summaryVal,
-        relatedFiles: input.relatedFiles,
-        tags: input.tags ?? [],
-        sourceDocumentPath: input.sourceDocumentPath,
-        sourceChecksum: input.sourceChecksum,
+        relatedFiles: redactedRelatedFiles,
+        tags: redactedTags,
+        sourceDocumentPath: redactedSourceDocumentPath,
+        sourceChecksum: redactedSourceChecksum,
         relationships: input.relationships ?? []
       }, sourceDocumentId);
 
-      this.tagRepository.replaceEntryTags(entry.id, input.tags ?? []);
+      this.tagRepository.replaceEntryTags(entry.id, redactedTags);
       for (const relationship of input.relationships ?? []) {
         this.relationshipRepository.upsert(project.id, entry.id, relationship);
       }
@@ -111,6 +133,11 @@ export class MemoryEntryService {
 
     const redactedTitle = input.title !== undefined ? SecretScanner.redact(input.title) : undefined;
     const redactedContent = input.content !== undefined ? SecretScanner.redact(input.content) : undefined;
+    const redactedSource = input.source !== undefined ? SecretScanner.redact(input.source) : undefined;
+    const redactedRelatedFiles = input.relatedFiles === null
+      ? null
+      : input.relatedFiles?.map((file) => SecretScanner.redact(file));
+    const redactedTags = input.tags?.map((tag) => SecretScanner.redact(tag));
 
     let redactedSummary: string | undefined | null = undefined;
     if (input.summary !== undefined) {
@@ -124,9 +151,9 @@ export class MemoryEntryService {
         title: redactedTitle,
         content: redactedContent,
         category: input.category,
-        source: input.source,
+        source: redactedSource,
         confidence: input.confidence,
-        relatedFiles: input.relatedFiles,
+        relatedFiles: redactedRelatedFiles,
         summary: redactedSummary
       });
 
@@ -135,7 +162,7 @@ export class MemoryEntryService {
       }
 
       if (input.tags) {
-        this.tagRepository.replaceEntryTags(entryId, input.tags);
+        this.tagRepository.replaceEntryTags(entryId, redactedTags ?? []);
       }
 
       this.memoryEntryRepository.refreshSearchIndex(entryId);

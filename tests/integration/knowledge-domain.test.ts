@@ -242,12 +242,24 @@ describe('KnowledgeService write boundary', () => {
       title: 'Deploy keys',
       content: 'use AKIA1234567890ABCDEF for deploys',
       summary: 'aws access key AKIA1234567890ABCDEF',
-      tags: ['AKIA1234567890ABCDEF']
+      tags: ['AKIA1234567890ABCDEF'],
+      authoritySource: 'AKIA1234567890ABCDEF',
+      scopeProjects: 'AKIA1234567890ABCDEF',
+      scopePaths: 'AKIA1234567890ABCDEF',
+      captureMethod: 'AKIA1234567890ABCDEF',
+      captureTool: 'AKIA1234567890ABCDEF',
+      extractionRule: 'AKIA1234567890ABCDEF'
     });
 
     expect(created).toBeTruthy();
     expect(created!.content).not.toContain('AKIA1234567890ABCDEF');
     expect(created!.summary).not.toContain('AKIA1234567890ABCDEF');
+    expect(created!.authoritySource).not.toContain('AKIA1234567890ABCDEF');
+    expect(created!.scopeProjects).not.toContain('AKIA1234567890ABCDEF');
+    expect(created!.scopePaths).not.toContain('AKIA1234567890ABCDEF');
+    expect(created!.captureMethod).not.toContain('AKIA1234567890ABCDEF');
+    expect(created!.captureTool).not.toContain('AKIA1234567890ABCDEF');
+    expect(created!.extractionRule).not.toContain('AKIA1234567890ABCDEF');
 
     const indexed = db.prepare('SELECT content FROM knowledge_fts WHERE entry_id = ?').get(created!.id);
     expect(indexed.content).not.toContain('AKIA1234567890ABCDEF');

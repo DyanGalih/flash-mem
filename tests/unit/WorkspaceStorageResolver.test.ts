@@ -9,8 +9,7 @@ describe('WorkspaceStorageResolver', () => {
   const originalFlashMemHome = process.env.FLASH_MEM_HOME;
 
   beforeEach(() => {
-    tempHome = path.join(os.tmpdir(), `flash-mem-test-${Date.now()}-${Math.floor(Math.random() * 10000)}`);
-    fs.ensureDirSync(tempHome);
+    tempHome = fs.mkdtempSync(path.join(os.tmpdir(), 'flash-mem-test-'));
     process.env.FLASH_MEM_HOME = tempHome;
   });
 
@@ -61,6 +60,56 @@ describe('WorkspaceStorageResolver', () => {
     expect(metadata.name).toBe('test-repo-init');
     expect(typeof metadata.createdAt).toBe('number');
     expect(typeof metadata.lastAccessedAt).toBe('number');
+    if (process.platform !== 'win32') {
+      expect(fs.statSync(WorkspaceStorageResolver.getCentralStorageRoot()).mode & 0o777).toBe(0o700);
+      expect(fs.statSync(WorkspaceStorageResolver.getWorkspacesDirectory()).mode & 0o777).toBe(0o700);
+      expect(fs.statSync(info.workspaceDir).mode & 0o777).toBe(0o700);
+    }
+  });
+
+  it('re-secures an existing workspace directory on initialization', () => {
+    if (process.platform === 'win32') {
+      return;
+    }
+
+    const workspaceRoot = '/tmp/test-repo-permissions';
+    const info = WorkspaceStorageResolver.ensureWorkspaceStorageInitialized(workspaceRoot);
+    fs.chmodSync(info.workspaceDir, 0o755);
+
+    WorkspaceStorageResolver.ensureWorkspaceStorageInitialized(workspaceRoot);
+
+    expect(fs.statSync(info.workspaceDir).mode & 0o777).toBe(0o700);
+  });
+
+  it('rejects a symlinked central workspace directory', () => {
+    if (process.platform === 'win32') {
+      return;
+    }
+
+    const workspaceRoot = '/tmp/test-repo-symlink';
+    const info = WorkspaceStorageResolver.resolveWorkspaceStorage(workspaceRoot);
+    fs.ensureDirSync(path.dirname(info.workspaceDir));
+    const outsideDir = path.join(tempHome, 'outside-storage');
+    fs.ensureDirSync(outsideDir);
+    fs.symlinkSync(outsideDir, info.workspaceDir, 'dir');
+
+    expect(() => WorkspaceStorageResolver.ensureWorkspaceStorageInitialized(workspaceRoot))
+      .toThrow(/symbolic links/);
+  });
+
+  it('rejects a symlinked central storage ancestor', () => {
+    if (process.platform === 'win32') {
+      return;
+    }
+
+    const outsideDir = path.join(tempHome, 'outside-home');
+    const symlinkedHome = path.join(tempHome, 'linked-home');
+    fs.ensureDirSync(outsideDir);
+    fs.symlinkSync(outsideDir, symlinkedHome, 'dir');
+    process.env.FLASH_MEM_HOME = path.join(symlinkedHome, 'nested');
+
+    expect(() => WorkspaceStorageResolver.ensureWorkspaceStorageInitialized('/tmp/test-repo-ancestor-symlink'))
+      .toThrow(/symbolic links/);
   });
 
   it('does not touch or create any files in the workspace repository', () => {

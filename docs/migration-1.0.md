@@ -47,8 +47,8 @@ fi
 Flash-mem 1.0 centralizes per-workspace persistence under `~/.flash-mem/workspaces/<workspace-id>/flashmem.sqlite` (or `${FLASH_MEM_HOME}/workspaces/<workspace-id>/flashmem.sqlite` if `FLASH_MEM_HOME` is set) and removes repository-local `.sqlite` probing. To migrate an existing repository-local database from an earlier version:
 1. Stop any running flash-mem processes or MCP servers to flush and checkpoint the WAL journal.
 2. Initialize or run any flash-mem tool in your workspace once to create the central workspace directory, then resolve that directory with the commands above.
-3. If you have an existing `.flash-mem/flashmem.sqlite` in your workspace, restore your memories via markdown export or copy the database:
-   ```bash
+3. If you have an existing `.flash-mem/flashmem.sqlite` in your workspace, restore your memories via markdown export or copy the database. Markdown restore is supported on POSIX platforms only; on Windows use the database-copy path below:
+    ```bash
    # Option A: Restore from markdown export (reads .flash-mem/exports by default)
    flash-mem restore-backup
 

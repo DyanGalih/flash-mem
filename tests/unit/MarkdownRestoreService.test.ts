@@ -72,7 +72,9 @@ function buildSectionMarkdown(entries: Array<{
   return `${frontmatter}\n\n# Test Decisions\n\n${body}`;
 }
 
-describe('MarkdownRestoreService', () => {
+const restoreDescribe = process.platform === 'win32' ? describe.skip : describe;
+
+restoreDescribe('MarkdownRestoreService', () => {
   let tmpDir: string;
   let workspaceDir: string;
   let backupDir: string;
@@ -83,7 +85,7 @@ describe('MarkdownRestoreService', () => {
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flash-mem-restore-test-'));
     workspaceDir = path.join(tmpDir, 'workspace');
-    backupDir = path.join(tmpDir, 'backup');
+    backupDir = path.join(workspaceDir, 'backup');
     fs.ensureDirSync(workspaceDir);
     fs.ensureDirSync(backupDir);
 
@@ -242,6 +244,51 @@ describe('MarkdownRestoreService', () => {
     expect(new Date(sourceDoc.last_indexed_at).toISOString()).toBe('2026-05-19T11:00:00.000Z');
   });
 
+  it('contains and redacts imported source document metadata', () => {
+    const secret = 'token=restore-secret';
+    const md = buildSectionMarkdown([{
+      id: 'redacted-source-entry',
+      title: 'Imported entry',
+      content: 'Restorable content.',
+      source: `docs/${secret}.md`,
+      sourceChecksum: secret
+    }]);
+    fs.writeFileSync(path.join(backupDir, 'redacted-source.md'), md, 'utf8');
+
+    service.restore(backupDir, workspaceDir);
+
+    const row = db.prepare(`SELECT source_document_id FROM memory_entries WHERE id = 'redacted-source-entry'`).get() as any;
+    const sourceDoc = db.prepare(`SELECT path, checksum FROM source_documents WHERE id = ?`).get(row.source_document_id) as any;
+    expect(sourceDoc.path).not.toContain(secret);
+    expect(sourceDoc.checksum).not.toContain(secret);
+  });
+
+  it('rejects restored related files outside the workspace', () => {
+    const md = buildSectionMarkdown([{
+      id: 'outside-related-file',
+      title: 'Invalid related file',
+      relatedFiles: ['../outside.md'],
+      content: 'This entry must not be restored.'
+    }]);
+    fs.writeFileSync(path.join(backupDir, 'outside-related.md'), md, 'utf8');
+
+    expect(() => service.restore(backupDir, workspaceDir))
+      .toThrow(/related file path/);
+  });
+
+  it('rejects symlinks while scanning backup files', () => {
+    if (process.platform === 'win32') {
+      return;
+    }
+
+    const outsideFile = path.join(tmpDir, 'outside.md');
+    fs.writeFileSync(outsideFile, 'outside workspace', 'utf8');
+    fs.symlinkSync(outsideFile, path.join(backupDir, 'linked.md'));
+
+    expect(() => service.restore(backupDir, workspaceDir))
+      .toThrow(/Symbolic links are not allowed/);
+  });
+
   it('restores relationships when both source and target entries exist', () => {
     const md = buildSectionMarkdown([
       {
@@ -282,7 +329,8 @@ describe('MarkdownRestoreService', () => {
     const result = service.restore(backupDir, workspaceDir);
 
     expect(result.restoredRelationships).toBe(0);
-    expect(result.warnings.some((w) => w.includes('ghost-entry'))).toBe(true);
+    expect(result.warnings.some((w) => w.includes('one or both entries were not found'))).toBe(true);
+    expect(result.warnings.join(' ')).not.toContain('ghost-entry');
     expect(stderrSpy).toHaveBeenCalled();
 
     stderrSpy.mockRestore();
@@ -314,8 +362,16 @@ describe('MarkdownRestoreService', () => {
 
   it('throws error when backup directory does not exist', () => {
     expect(() => {
-      service.restore(path.join(tmpDir, 'nonexistent'), workspaceDir);
+      service.restore(path.join(workspaceDir, 'nonexistent'), workspaceDir);
     }).toThrow(/does not exist/);
+  });
+
+  it('rejects a backup directory outside the workspace', () => {
+    const outsideBackupDir = path.join(tmpDir, 'outside-backup');
+    fs.ensureDirSync(outsideBackupDir);
+
+    expect(() => service.restore(outsideBackupDir, workspaceDir))
+      .toThrow(/escapes the workspace root/);
   });
 
   it('returns a warning if no markdown files are found in backup directory', () => {
@@ -338,5 +394,16 @@ describe('MarkdownRestoreService', () => {
 
     expect(result.restoredEntries).toBe(1);
     expect(result.skippedFiles.some((f) => f === 'fake.md')).toBe(true);
+  });
+
+  it('redacts backup filenames in diagnostics', () => {
+    const secret = 'token=restore-secret';
+    const filename = `bad-${secret}.md`;
+    fs.writeFileSync(path.join(backupDir, filename), '# malformed', 'utf8');
+
+    const result = service.restore(backupDir, workspaceDir);
+
+    expect(result.skippedFiles.join(' ')).not.toContain(secret);
+    expect(result.warnings.join(' ')).not.toContain(secret);
   });
 });

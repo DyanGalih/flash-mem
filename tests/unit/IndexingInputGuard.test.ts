@@ -75,6 +75,24 @@ describe('IndexingInputGuard', () => {
     expect(result.warnings[0].category).toBe('AWS Access Key');
   });
 
+  it('redacts persisted source metadata and checksums after path validation', () => {
+    const secret = 'token=legacy-secret';
+    const result = guard.sanitizeSources(tempDir, [{
+      path: `docs/${secret}.md`,
+      checksum: secret,
+      title: 'Safe title',
+      content: 'Safe content',
+      category: 'project',
+      source: secret
+    }]);
+
+    expect(result.sources[0]).toMatchObject({
+      path: 'docs/[REDACTED_SECRET]',
+      checksum: '[REDACTED_SECRET]',
+      source: '[REDACTED_SECRET]'
+    });
+  });
+
   it('throws error when trying to normalize an ignored path', async () => {
     await fs.writeFile(path.join(tempDir, '.flash-mem-ignore'), 'ignored-file.md');
     
