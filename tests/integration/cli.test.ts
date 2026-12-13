@@ -209,6 +209,26 @@ describe('CLI Integration', () => {
     }
   });
 
+  it('should exit with 1 when a knowledge operation fails', async () => {
+    try {
+      await execAsync(`node ${cliScript} knowledge add --title "No content" --knowledge-type "decision" --project-path "${testWorkspace}"`);
+      expect(true).toBe(false);
+    } catch (err: any) {
+      expect(err.code).toBe(1);
+      expect(err.stderr).toContain('Error:');
+    }
+  });
+
+  it('should exit with 1 when a config operation fails', async () => {
+    try {
+      await execAsync(`node ${cliScript} config bogus --project-path "${testWorkspace}"`);
+      expect(true).toBe(false);
+    } catch (err: any) {
+      expect(err.code).toBe(1);
+      expect(err.stderr).toContain('Unknown action');
+    }
+  });
+
   it('should update agent instructions with update and keep inject-prompts as a compatibility alias', async () => {
     await execAsync(`node ${cliScript} init "${testWorkspace}"`);
 

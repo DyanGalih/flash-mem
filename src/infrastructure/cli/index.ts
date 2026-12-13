@@ -777,6 +777,7 @@ program
       await writeStdout(JSON.stringify(result, null, 2) + '\n');
     } catch (err: any) {
       await writeStderr(`Error: ${err.message}\n`);
+      process.exitCode = 1;
     }
   });
 
@@ -834,6 +835,7 @@ program
       }
     } catch (err: any) {
       await writeStderr(`Error: ${err.message}\n`);
+      process.exitCode = 1;
     }
   });
 
