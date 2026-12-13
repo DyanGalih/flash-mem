@@ -89,4 +89,28 @@ describe('CaptureOrchestrator workspace exclusions', () => {
     expect(orchestrator.captureFromWorkspace(workspaceRoot, 'p1')).toEqual({ captured: 1, skipped: 0 });
     expect(extracted).toHaveLength(1);
   });
+
+  it('ignores disabled and backup policy files that only share the glob suffix', () => {
+    const policyDir = path.join(workspaceRoot, '.architecture-guard');
+    fs.ensureDirSync(policyDir);
+    fs.writeFileSync(path.join(policyDir, 'policy.yaml'), 'domain: security\n');
+    fs.writeFileSync(path.join(policyDir, 'policy.yaml.disabled'), 'domain: disabled\n');
+    fs.writeFileSync(path.join(policyDir, 'policy.yaml.bak'), 'domain: backup\n');
+
+    const registry = new ExtractionRuleRegistry();
+    registry.register({
+      name: 'policy',
+      sourceType: 'policy',
+      filePattern: '**/.architecture-guard/**/*.{yaml,yml}',
+      extract: (_content, filePath, projectId) => {
+        extracted.push(filePath);
+        return [{ projectId, knowledgeType: 'constraint', title: path.basename(filePath), content: 'body' }];
+      }
+    });
+    const orchestrator = new CaptureOrchestrator(registry, { create: () => ({}) } as any);
+
+    expect(orchestrator.captureFromWorkspace(workspaceRoot, 'p1')).toEqual({ captured: 1, skipped: 0 });
+    expect(extracted).toHaveLength(1);
+    expect(path.basename(extracted[0])).toBe('policy.yaml');
+  });
 });

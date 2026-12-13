@@ -68,7 +68,7 @@ export class CaptureOrchestrator {
               if (m === '.') return '\\.';
               return m;
             });
-          if (new RegExp(patternRegex, 'i').test(relative)) {
+          if (new RegExp(`^${patternRegex}$`, 'i').test(relative)) {
             try {
               this.indexingInputGuard.normalizeSourcePath(path.resolve(baseRoot), path.resolve(fullPath));
               files.push(fullPath);

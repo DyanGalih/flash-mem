@@ -264,8 +264,19 @@ describe('KnowledgeService write boundary', () => {
     const indexed = db.prepare('SELECT content FROM knowledge_fts WHERE entry_id = ?').get(created!.id);
     expect(indexed.content).not.toContain('AKIA1234567890ABCDEF');
 
-    const updated = service.update(created!.id, { content: 'token ghp_1234567890abcdefghij' }, 'rotate');
+    const updated = service.update(
+      created!.id,
+      { content: 'token ghp_1234567890abcdefghij' },
+      'rotate ghp_1234567890abcdefghij',
+      'operator ghp_1234567890abcdefghij'
+    );
     expect(updated!.content).not.toContain('ghp_1234567890abcdefghij');
+
+    const chain = db
+      .prepare('SELECT change_reason, changed_by FROM authority_chain WHERE object_id = ?')
+      .get(created!.id);
+    expect(chain.change_reason).not.toContain('ghp_1234567890abcdefghij');
+    expect(chain.changed_by).not.toContain('ghp_1234567890abcdefghij');
   });
 
   it('leaves secret-free knowledge unchanged', () => {

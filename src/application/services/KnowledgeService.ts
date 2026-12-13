@@ -58,8 +58,8 @@ export class KnowledgeService {
       this.authorityRepo.append(existing.projectId, {
         objectId: id,
         previousHash: existing.hash,
-        changeReason,
-        changedBy
+        changeReason: SecretScanner.redact(changeReason),
+        ...(changedBy === undefined ? {} : { changedBy: SecretScanner.redact(changedBy) })
       });
 
       return this.knowledgeRepo.update(id, KnowledgeService.redact(input));
