@@ -133,13 +133,9 @@ describe('Search Memory Integration', () => {
 
     // Verify token savings (SC-002: compact representation saves >= 70% token overhead)
     const resultsWithContent = searchService.search({ projectId: project.id, query: 'needle', includeContent: true }).results;
-    for (const key of Object.keys(results[0])) {
-      console.log('PROP SIZE:', key, JSON.stringify((results[0] as any)[key])?.length);
-    }
     const compactSize = JSON.stringify(results).length;
     const fullSize = JSON.stringify(resultsWithContent).length;
     const savings = (fullSize - compactSize) / fullSize;
-    console.log('DEBUG SIZE:', { compactSize, fullSize, savings, contentCompact: results[0].content, contentFull: resultsWithContent[0].content });
     expect(savings).toBeGreaterThanOrEqual(0.70);
   });
 
@@ -201,8 +197,12 @@ describe('Search Memory Integration', () => {
     const originalLog = console.log;
     const originalError = console.error;
     const originalExitCode = process.exitCode;
-    console.log = (...values: any[]) => { stdoutChunks.push(`${values.join(' ')}\n`); };
-    console.error = (...values: any[]) => { stderrChunks.push(`${values.join(' ')}\n`); };
+    console.log = (...values: unknown[]) => {
+      stdoutChunks.push(`${values.join(' ')}\n`);
+    };
+    console.error = (...values: unknown[]) => {
+      stderrChunks.push(`${values.join(' ')}\n`);
+    };
 
     return program.parseAsync(['node', 'flash-mem', 'search', 'CLI searchable memory', '--workspace', workspaceRoot, '--json']).then(() => {
       const payload = JSON.parse(stdoutChunks.join('').trim());

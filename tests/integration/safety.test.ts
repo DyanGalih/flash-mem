@@ -78,10 +78,6 @@ describe('Safety and Secret Filtering Integration', () => {
         }
       }) as any;
 
-      if (response.error) {
-        console.error('memory.index tool call failed error detail:', JSON.stringify(response.error, null, 2));
-      }
-
       expect(response.error).toBeUndefined();
       expect(response.result).toBeDefined();
       const payload = JSON.parse(response.result.content[0].text);
@@ -157,10 +153,7 @@ describe('Safety and Secret Filtering Integration', () => {
   describe('CLI Safety Integration (T015)', () => {
     it('outputs warnings to stderr in plain text mode', async () => {
       // Init project
-      const initResult = await execCli(`init "${testWorkspace}"`);
-      if (initResult.code !== 0) {
-        console.error('init failed stdout:', initResult.stdout, 'stderr:', initResult.stderr);
-      }
+      await execCli(`init "${testWorkspace}"`);
 
       // Write a file with a secret
       const secretFile = path.join(testWorkspace, 'docs', 'db.md');
@@ -168,9 +161,6 @@ describe('Safety and Secret Filtering Integration', () => {
       fs.writeFileSync(secretFile, 'DB_URL = postgresql://user:pass@localhost:5432/mydb');
 
       const { stdout, stderr, code } = await execCli(`rebuild-index "${testWorkspace}" --yes`);
-      if (code !== 0) {
-        console.error('rebuild-index failed stdout:', stdout, 'stderr:', stderr, 'code:', code);
-      }
       expect(code).toBe(0);
       expect(stdout).toContain('Index rebuilt successfully!');
 
@@ -180,19 +170,13 @@ describe('Safety and Secret Filtering Integration', () => {
     });
 
     it('outputs warnings inside JSON payload when using --json', async () => {
-      const initResult = await execCli(`init "${testWorkspace}"`);
-      if (initResult.code !== 0) {
-        console.error('init failed (json test) stdout:', initResult.stdout, 'stderr:', initResult.stderr);
-      }
+      await execCli(`init "${testWorkspace}"`);
 
       const secretFile = path.join(testWorkspace, 'docs', 'db.md');
       fs.ensureDirSync(path.dirname(secretFile));
       fs.writeFileSync(secretFile, 'DB_URL = postgresql://user:pass@localhost:5432/mydb');
 
       const { stdout, stderr, code } = await execCli(`rebuild-index "${testWorkspace}" --yes --json`);
-      if (code !== 0) {
-        console.error('rebuild-index --json failed stdout:', stdout, 'stderr:', stderr, 'code:', code);
-      }
       expect(code).toBe(0);
       expect(stderr).toBe('');
 
@@ -219,10 +203,7 @@ describe('Safety and Secret Filtering Integration', () => {
 
     it('redacts secrets during export', async () => {
       // Init project
-      const initResult = await execCli(`init "${testWorkspace}"`);
-      if (initResult.code !== 0) {
-        console.error('init failed (export test) stdout:', initResult.stdout, 'stderr:', initResult.stderr);
-      }
+      await execCli(`init "${testWorkspace}"`);
 
       const db = createDatabaseConnection(dbFile);
       new SchemaMigrationService(db).ensureCurrentSchema();
@@ -254,9 +235,6 @@ describe('Safety and Secret Filtering Integration', () => {
 
       // Run export CLI
       const { stdout, stderr, code } = await execCli(`export markdown "${testWorkspace}"`);
-      if (code !== 0) {
-        console.error('export failed stdout:', stdout, 'stderr:', stderr, 'code:', code);
-      }
       expect(code).toBe(0);
       expect(stderr).toBe('');
 
