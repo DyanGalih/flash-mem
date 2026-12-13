@@ -1,10 +1,10 @@
 {
   "baselines": {
-    "precisionAt10": 0.90,
+    "precisionAt10": 0.895,
     "recallAt20": 1.00,
     "mrr": 1.00,
     "top1Authority": 0.80,
-    "staleInTop5": 0.05
+    "staleInTop5": 0.00
   },
   "thresholds": {
     "precisionAt10": 0.80,
