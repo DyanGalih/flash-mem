@@ -8,6 +8,10 @@ Lightweight user-facing notes for each release.
 - Validated with Node.js 22 and 24 on Linux; macOS ARM is validated in CI when a compatible runner is available.
 - `better-sqlite3` may still require native build tools on platforms without a prebuilt binary.
 
+## v1.0.1
+- Changed:
+  - Standardized installation and MCP setup documentation (`README.md` and `docs/mcp-setup.md`) on global installation (`npm install -g flash-mem`) instead of `npx`.
+
 ## v0.2.2
 - Added:
   - `prepare-context`, `synthesize-memory`, and `synthesize-docs` now support `--store` for direct flash-mem storage without writing markdown files.

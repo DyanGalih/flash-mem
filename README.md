@@ -99,6 +99,8 @@ Important:
 npm install -g flash-mem
 ```
 
+Install `flash-mem` globally with `npm install -g flash-mem` rather than running it via `npx`.
+
 ### Development Setup (from source)
 1. Clone the repository and install dependencies:
 ```bash

@@ -10,6 +10,11 @@
 ### Changed
 - Zero in-repo `.sqlite` file detection: project repositories remain clean with no `.sqlite` database files probed or created.
 
+## [1.0.1] — 2026-12-13
+
+### Changed
+- Documentation (`README.md` and `docs/mcp-setup.md`) explicitly standardizes on global installation (`npm install -g flash-mem`) rather than `npx`.
+
 ## [1.0.0] — 2026-07-30
 
 ### Added
