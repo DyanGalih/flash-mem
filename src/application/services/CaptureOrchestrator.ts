@@ -33,7 +33,7 @@ export class CaptureOrchestrator {
         const objects = rule.extract(redacted, filePath, projectId);
         
         for (const obj of objects) {
-          const persisted = this.knowledgeService.create(obj as KnowledgeObjectInput);
+          const persisted = this.knowledgeService.create(this.redactInput(obj as KnowledgeObjectInput));
           if (persisted) result.captured++;
           else result.skipped++;
         }
@@ -44,9 +44,30 @@ export class CaptureOrchestrator {
   }
 
   public captureSingle(input: KnowledgeObjectInput): boolean {
-    const redacted = SecretScanner.redact(input.content);
-    const persisted = this.knowledgeService.create({ ...input, content: redacted });
+    const persisted = this.knowledgeService.create(this.redactInput(input));
     return persisted !== null;
+  }
+
+  private redactInput(input: KnowledgeObjectInput): KnowledgeObjectInput {
+    return {
+      ...input,
+      title: SecretScanner.redact(input.title),
+      content: SecretScanner.redact(input.content),
+      summary: input.summary === undefined ? undefined : SecretScanner.redact(input.summary),
+      authoritySource: input.authoritySource === undefined ? undefined : SecretScanner.redact(input.authoritySource),
+      scopeProjects: input.scopeProjects === undefined ? undefined : SecretScanner.redact(input.scopeProjects),
+      scopePaths: input.scopePaths === undefined ? undefined : SecretScanner.redact(input.scopePaths),
+      captureMethod: input.captureMethod === undefined ? undefined : SecretScanner.redact(input.captureMethod),
+      captureTool: input.captureTool === undefined ? undefined : SecretScanner.redact(input.captureTool),
+      extractionRule: input.extractionRule === undefined ? undefined : SecretScanner.redact(input.extractionRule),
+      tags: input.tags?.map((tag) => SecretScanner.redact(tag)),
+      sourceDocumentPath: input.sourceDocumentPath === undefined
+        ? undefined
+        : SecretScanner.redact(input.sourceDocumentPath),
+      sourceChecksum: input.sourceChecksum === undefined
+        ? undefined
+        : SecretScanner.redact(input.sourceChecksum)
+    };
   }
 
   private discoverFiles(root: string, pattern: string, baseRoot: string = root): string[] {

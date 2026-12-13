@@ -20,7 +20,7 @@ function runWithBusyRetry(operationName: string, work: () => void, maxAttempts =
       }
 
       if (attempt === maxAttempts) {
-        console.warn(`[flash-mem] ${operationName} skipped after ${maxAttempts} SQLITE_BUSY attempts.`);
+        process.stderr.write(`[flash-mem] ${operationName} skipped after ${maxAttempts} SQLITE_BUSY attempts.\n`);
         return;
       }
     }

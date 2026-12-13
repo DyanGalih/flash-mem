@@ -75,6 +75,27 @@ export interface WorkspaceBundle {
 export class WorkspaceManager {
   private bundles = new Map<string, WorkspaceBundle>();
 
+  public resolveWorkspaceRoot(projectPath: string, workspaceRoot?: string): string {
+    const resolvedProjectPath = PathSanitizer.resolveRoot(projectPath);
+    if (workspaceRoot === undefined) {
+      return resolvedProjectPath;
+    }
+
+    const resolvedWorkspaceRoot = PathSanitizer.sanitizeSubPath(resolvedProjectPath, workspaceRoot);
+    if (resolvedWorkspaceRoot !== resolvedProjectPath) {
+      throw new Error(`Workspace path "${workspaceRoot}" does not match project_path "${projectPath}"`);
+    }
+
+    return resolvedProjectPath;
+  }
+
+  public resolveWorkspacePath(projectPath: string, targetPath: string = '.'): string {
+    return PathSanitizer.sanitizeSubPath(
+      PathSanitizer.resolveRoot(projectPath),
+      targetPath
+    );
+  }
+
   public getBundle(workspaceRootInput: string): WorkspaceBundle {
     const workspaceRoot = PathSanitizer.resolveRoot(workspaceRootInput);
     if (this.bundles.has(workspaceRoot)) {
@@ -236,7 +257,8 @@ export class WorkspaceManager {
       try {
         bundle.db.close();
       } catch (e) {
-        console.error(`Error closing DB for ${bundle.workspaceRoot}:`, e);
+        const message = e instanceof Error ? e.message : String(e);
+        process.stderr.write(`Error closing DB for ${bundle.workspaceRoot}: ${message}\n`);
       }
     }
     this.bundles.clear();

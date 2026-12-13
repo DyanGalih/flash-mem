@@ -51,50 +51,35 @@ export class MemoryEntryService {
     const normalizedSourceDocumentPath = input.sourceDocumentPath
       ? this.indexingInputGuard.normalizeSourcePath(project.rootPath, input.sourceDocumentPath)
       : undefined;
-    const redactedTitle = SecretScanner.redact(input.title);
-    const redactedContent = SecretScanner.redact(input.content);
-    const redactedSource = SecretScanner.redact(input.source);
-    const redactedRelatedFiles = input.relatedFiles?.map((file) => SecretScanner.redact(file));
-    const redactedTags = (input.tags ?? []).map((tag) => SecretScanner.redact(tag));
-    const redactedSourceDocumentPath = normalizedSourceDocumentPath
-      ? SecretScanner.redact(normalizedSourceDocumentPath)
-      : undefined;
-    const redactedSourceChecksum = input.sourceChecksum !== undefined
-      ? SecretScanner.redact(input.sourceChecksum)
-      : undefined;
-    const summaryVal = input.summary !== undefined && input.summary !== null
-      ? SecretScanner.redact(input.summary)
+    const redactedInput = this.redactInput({
+      ...input,
+      sourceDocumentPath: normalizedSourceDocumentPath
+    });
+    const redactedTitle = redactedInput.title!;
+    const redactedContent = redactedInput.content!;
+    const summaryVal = redactedInput.summary !== undefined && redactedInput.summary !== null
+      ? redactedInput.summary
       : MemoryEntryService.extractSummary(redactedContent);
 
     const work = () => {
-      const persistedInput = {
-        ...input,
-        title: redactedTitle,
-        content: redactedContent,
-        source: redactedSource,
-        relatedFiles: redactedRelatedFiles,
-        tags: redactedTags,
-        sourceDocumentPath: redactedSourceDocumentPath,
-        sourceChecksum: redactedSourceChecksum
-      };
-      const sourceDocumentId = this.resolveSourceDocumentId(project, persistedInput);
+      const sourceDocumentId = this.resolveSourceDocumentId(project, redactedInput as MemoryEntryInput);
       const entry = this.memoryEntryRepository.create({
         projectId: project.id,
         title: redactedTitle,
         content: redactedContent,
-        category: input.category,
-        source: redactedSource,
-        confidence: input.confidence,
+        category: redactedInput.category!,
+        source: redactedInput.source!,
+        confidence: redactedInput.confidence,
         summary: summaryVal,
-        relatedFiles: redactedRelatedFiles,
-        tags: redactedTags,
-        sourceDocumentPath: redactedSourceDocumentPath,
-        sourceChecksum: redactedSourceChecksum,
-        relationships: input.relationships ?? []
+        relatedFiles: redactedInput.relatedFiles,
+        tags: redactedInput.tags ?? [],
+        sourceDocumentPath: redactedInput.sourceDocumentPath,
+        sourceChecksum: redactedInput.sourceChecksum,
+        relationships: redactedInput.relationships ?? []
       }, sourceDocumentId);
 
-      this.tagRepository.replaceEntryTags(entry.id, redactedTags);
-      for (const relationship of input.relationships ?? []) {
+      this.tagRepository.replaceEntryTags(entry.id, redactedInput.tags ?? []);
+      for (const relationship of redactedInput.relationships ?? []) {
         this.relationshipRepository.upsert(project.id, entry.id, relationship);
       }
 
@@ -131,17 +116,13 @@ export class MemoryEntryService {
       }
     }
 
-    const redactedTitle = input.title !== undefined ? SecretScanner.redact(input.title) : undefined;
-    const redactedContent = input.content !== undefined ? SecretScanner.redact(input.content) : undefined;
-    const redactedSource = input.source !== undefined ? SecretScanner.redact(input.source) : undefined;
-    const redactedRelatedFiles = input.relatedFiles === null
-      ? null
-      : input.relatedFiles?.map((file) => SecretScanner.redact(file));
-    const redactedTags = input.tags?.map((tag) => SecretScanner.redact(tag));
+    const redactedInput = this.redactInput(input);
+    const redactedTitle = redactedInput.title;
+    const redactedContent = redactedInput.content;
 
     let redactedSummary: string | undefined | null = undefined;
-    if (input.summary !== undefined) {
-      redactedSummary = input.summary !== null ? SecretScanner.redact(input.summary) : null;
+    if (redactedInput.summary !== undefined) {
+      redactedSummary = redactedInput.summary !== null ? redactedInput.summary : null;
     } else if (redactedContent !== undefined) {
       redactedSummary = MemoryEntryService.extractSummary(redactedContent);
     }
@@ -150,10 +131,10 @@ export class MemoryEntryService {
       const updated = this.memoryEntryRepository.update(entryId, {
         title: redactedTitle,
         content: redactedContent,
-        category: input.category,
-        source: redactedSource,
-        confidence: input.confidence,
-        relatedFiles: redactedRelatedFiles,
+        category: redactedInput.category,
+        source: redactedInput.source,
+        confidence: redactedInput.confidence,
+        relatedFiles: redactedInput.relatedFiles,
         summary: redactedSummary
       });
 
@@ -161,14 +142,14 @@ export class MemoryEntryService {
         return null;
       }
 
-      if (input.tags) {
-        this.tagRepository.replaceEntryTags(entryId, redactedTags ?? []);
+      if (redactedInput.tags) {
+        this.tagRepository.replaceEntryTags(entryId, redactedInput.tags);
       }
 
       this.memoryEntryRepository.refreshSearchIndex(entryId);
 
-      if (input.relationships) {
-        for (const relationship of input.relationships) {
+      if (redactedInput.relationships) {
+        for (const relationship of redactedInput.relationships) {
           this.relationshipRepository.upsert(existing.projectId, entryId, relationship);
         }
       }
@@ -182,6 +163,32 @@ export class MemoryEntryService {
     }
 
     return result;
+  }
+
+  private redactInput<T extends Partial<MemoryEntryInput> & { relatedFiles?: string[] | null }>(input: T): T {
+    return {
+      ...input,
+      title: input.title === undefined ? undefined : SecretScanner.redact(input.title),
+      content: input.content === undefined ? undefined : SecretScanner.redact(input.content),
+      source: input.source === undefined ? undefined : SecretScanner.redact(input.source),
+      summary: input.summary === undefined || input.summary === null
+        ? input.summary
+        : SecretScanner.redact(input.summary),
+      tags: input.tags?.map((tag) => SecretScanner.redact(tag)),
+      relatedFiles: input.relatedFiles === null
+        ? null
+        : input.relatedFiles?.map((file) => SecretScanner.redact(file)),
+      sourceDocumentPath: input.sourceDocumentPath === undefined
+        ? undefined
+        : SecretScanner.redact(input.sourceDocumentPath),
+      sourceChecksum: input.sourceChecksum === undefined
+        ? undefined
+        : SecretScanner.redact(input.sourceChecksum),
+      relationships: input.relationships?.map((relationship) => ({
+        ...relationship,
+        relationshipType: SecretScanner.redact(relationship.relationshipType)
+      }))
+    };
   }
 
   public deleteMemoryEntry(entryId: string): boolean {
