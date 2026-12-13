@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>flash-mem — Durable Engineering Memory for AI Coding Assistants</title>
+  <meta name="description" content="Local-first MCP server and CLI tool providing durable, retrieval-first engineering memory for AI coding assistants.">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="flash-mem home">
+        <span class="brand-mark" aria-hidden="true">⚡</span>
+        <span class="brand-name">flash-mem</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary navigation">
+        <a href="#workflow">How It Works</a>
+        <a href="#capabilities">1.0 Capabilities</a>
+        <a href="#quickstart">Quick Start</a>
+        <a href="#docs">Docs</a>
+        <a href="https://github.com/DyanGalih/flash-mem" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <section id="top" class="hero container">
+      <p class="eyebrow">Local-First MCP Server &amp; CLI · v1.0</p>
+      <h1>Give your AI coding assistant a permanent memory.</h1>
+      <p class="lead">
+        <code>flash-mem</code> is a Model Context Protocol (MCP) server and CLI tool that stores your project's architectural decisions, conventions, constraints, and bug-fix lessons in a local, workspace-scoped SQLite knowledge base—so agents retrieve context before writing code.
+      </p>
+
+      <div class="install-bar" role="region" aria-label="Global installation command">
+        <pre class="install-code"><code id="install-cmd">npm install -g flash-mem</code></pre>
+        <button
+          type="button"
+          id="copy-install-btn"
+          class="btn btn-primary"
+          data-copy-target="install-cmd"
+        >
+          Copy
+        </button>
+      </div>
+      <p id="copy-status" class="copy-status" role="status" aria-live="polite"></p>
+
+      <div class="hero-actions">
+        <a class="btn btn-secondary" href="#quickstart">Quick Start</a>
+        <a class="btn btn-ghost" href="https://www.npmjs.com/package/flash-mem" target="_blank" rel="noopener noreferrer">View on npm</a>
+        <a class="btn btn-ghost" href="https://github.com/DyanGalih/flash-mem" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+      </div>
+    </section>
+
+    <section id="why" class="section container">
+      <h2>Why a Living Knowledge Base?</h2>
+      <p class="section-intro">
+        Static prompt files like <code>.cursorrules</code> or <code>CLAUDE.md</code> go stale and bloat your context window. <code>flash-mem</code> is a memory layer for engineering work, not a source-code mirror.
+      </p>
+      <div class="grid two-col">
+        <article class="card">
+          <h3>Without flash-mem</h3>
+          <ul class="list-muted">
+            <li>Re-explaining architectural rules and edge cases every session.</li>
+            <li>Static instruction files grow large and pull irrelevant history into prompts.</li>
+            <li>Agents repeat past mistakes or invent parallel patterns.</li>
+          </ul>
+        </article>
+        <article class="card card-accent">
+          <h3>With flash-mem</h3>
+          <ul>
+            <li>Retrieval-first workflow: query summary and search memory before editing code.</li>
+            <li>Compact TOON responses keep token usage low in long sessions.</li>
+            <li>One global stateless MCP server routes requests by <code>project_path</code>.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section id="workflow" class="section container">
+      <h2>How It Works</h2>
+      <p class="section-intro">No re-explaining. No copy-pasting. The agent retrieves what it needs across sessions.</p>
+      <div class="grid two-col">
+        <article class="card">
+          <p class="step-label">Session 1 · Capture</p>
+          <h3>Store Durable Decisions</h3>
+          <p>
+            You agree on a rule—such as using synchronous <code>better-sqlite3</code>. The agent records the decision in <code>flash-mem</code> via MCP.
+          </p>
+        </article>
+        <article class="card">
+          <p class="step-label">Session 2 · Retrieve</p>
+          <h3>Apply Context on the First Try</h3>
+          <p>
+            Days later, you ask for a new repository. The agent queries <code>flash-mem</code> first, receives the stored constraint, and writes compliant code immediately.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section id="capabilities" class="section container">
+      <h2>Flash-Mem 1.0 Capabilities</h2>
+      <p class="section-intro">Structured knowledge objects layered cleanly over backward-compatible memory entries.</p>
+      <div class="grid three-col">
+        <article class="card">
+          <h3>Typed Knowledge Objects</h3>
+          <p>Capture decisions, constraints, conventions, patterns, risks, dependencies, integrations, specs, lessons, and insights with authority levels.</p>
+        </article>
+        <article class="card">
+          <h3>Hybrid FTS5 + Lexical Search</h3>
+          <p>Authority-aware retrieval combining full-text search, lexical matching, confidence, and recency ranking.</p>
+        </article>
+        <article class="card">
+          <h3>Relationship Graph Walk</h3>
+          <p>Expand search results through typed relationships with decay scoring to surface connected constraints.</p>
+        </article>
+        <article class="card">
+          <h3>Deterministic Capture</h3>
+          <p>Extract durable knowledge from Architecture Guard policies and Spec Kit / OpenSpec markdown artifacts.</p>
+        </article>
+        <article class="card">
+          <h3>Token-Conscious TOON</h3>
+          <p>Normalized SQLite storage locally, formatted into compact TOON output at the MCP response boundary.</p>
+        </article>
+        <article class="card">
+          <h3>Workspace Isolation</h3>
+          <p>Centralized per-workspace SQLite storage with path sanitization, secret scanning, and legacy <code>entries_v2</code> compatibility.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="quickstart" class="section container">
+      <h2>Quick Start</h2>
+      <p class="section-intro">Requires Node.js &gt;= 22. Configure the MCP server once globally in your IDE, then initialize each repository.</p>
+      <ol class="steps-list">
+        <li>
+          <h3>1. Install globally</h3>
+          <pre><code>npm install -g flash-mem</code></pre>
+        </li>
+        <li>
+          <h3>2. Initialize your project workspace</h3>
+          <pre><code>flash-mem init .</code></pre>
+        </li>
+        <li>
+          <h3>3. Index existing markdown docs (brownfield)</h3>
+          <pre><code>flash-mem rebuild-index . --yes</code></pre>
+        </li>
+      </ol>
+    </section>
+
+    <section id="docs" class="section container">
+      <h2>Documentation</h2>
+      <p class="section-intro">Explore the full guides in the <code>DyanGalih/flash-mem</code> repository.</p>
+      <ul class="docs-grid">
+        <li><a href="https://github.com/DyanGalih/flash-mem/blob/main/docs/usage.md" target="_blank" rel="noopener noreferrer">Usage Guide</a><span>Greenfield and brownfield workflows</span></li>
+        <li><a href="https://github.com/DyanGalih/flash-mem/blob/main/docs/mcp-setup.md" target="_blank" rel="noopener noreferrer">MCP Setup</a><span>Configure Cursor, Claude Code, Windsurf, and IDEs</span></li>
+        <li><a href="https://github.com/DyanGalih/flash-mem/blob/main/docs/cli-reference.md" target="_blank" rel="noopener noreferrer">CLI Reference</a><span>All commands, flags, and options</span></li>
+        <li><a href="https://github.com/DyanGalih/flash-mem/blob/main/docs/tool-surface.md" target="_blank" rel="noopener noreferrer">MCP Tool Surface</a><span>Memory and Knowledge Object tools</span></li>
+        <li><a href="https://github.com/DyanGalih/flash-mem/blob/main/docs/architecture.md" target="_blank" rel="noopener noreferrer">Architecture</a><span>Layered design and storage model</span></li>
+        <li><a href="https://github.com/DyanGalih/flash-mem/blob/main/docs/migration-1.0.md" target="_blank" rel="noopener noreferrer">Migration 1.0</a><span>Upgrading to Knowledge Objects</span></li>
+        <li><a href="https://github.com/DyanGalih/flash-mem/blob/main/docs/toon-format.md" target="_blank" rel="noopener noreferrer">TOON Format</a><span>Compact LLM response formatting</span></li>
+        <li><a href="https://github.com/DyanGalih/flash-mem/blob/main/docs/releases.md" target="_blank" rel="noopener noreferrer">Release Notes</a><span>Version history and changes</span></li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>MIT License · <a href="https://github.com/DyanGalih/flash-mem" target="_blank" rel="noopener noreferrer">DyanGalih/flash-mem</a></p>
+      <p>Built for retrieval-first AI engineering.</p>
+    </div>
+  </footer>
+</body>
+</html>
