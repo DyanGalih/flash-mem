@@ -35,7 +35,7 @@ If the client supports a repo-local helper file, that file is just a convenience
 
 ## 1. Global Installation
 
-Use this when you have installed `flash-mem` globally and want to point your MCP client at the `flash-mem` command once for the machine or user account.
+Use this when you have installed `flash-mem` globally and want to point your MCP client at the `flash-mem` command once for the machine or user account. Install globally with `npm install -g flash-mem` rather than running via `npx`.
 
 ```bash
 npm install -g flash-mem
