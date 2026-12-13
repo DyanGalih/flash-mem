@@ -51,7 +51,7 @@ describe('Benchmark dataset integrity', () => {
     const db = seedDatabase();
     const indexed = db.prepare(`SELECT COUNT(*) as c FROM knowledge_fts`).get() as { c: number };
     expect(indexed.c).toBeGreaterThanOrEqual(20);
-    expect(() => realSearch(db, 'sqlite')).not.toThrow();
+    expect(() => realSearch(db, 'embedding')).not.toThrow();
     db.close();
   });
 });
@@ -91,6 +91,42 @@ describe('Full benchmark against seed dataset', () => {
   });
 });
 
+describe('Benchmark fixture discrimination', () => {
+  it('gives every query non-relevant competing matches', () => {
+    const db = seedDatabase();
+    for (const q of queries) {
+      const relevant = new Set(q.relevantIds);
+      const results = realSearch(db, q.query);
+      expect(results.some((r) => !relevant.has(r.id)), `${q.queryId} has no competing match`).toBe(true);
+    }
+    db.close();
+  });
+
+  it('fails the quality gates when the ranking is reversed', () => {
+    const db = seedDatabase();
+    let p10Sum = 0;
+    let top1AuthorityCount = 0;
+    let staleInTop5Count = 0;
+    const mrrInputs: Array<{ queryId: string; rankedIds: string[]; relevant: Set<string> }> = [];
+
+    for (const q of queries) {
+      const reversed = realSearch(db, q.query).slice().reverse();
+      const ranked = reversed.map((r) => r.id);
+      const relevant = new Set(q.relevantIds);
+      p10Sum += precisionAtK(ranked, relevant, 10);
+      mrrInputs.push({ queryId: q.queryId, rankedIds: ranked, relevant });
+      if (reversed[0]?.authorityLevel === 'definitive') top1AuthorityCount += 1;
+      if (reversed.slice(0, 5).some((r) => r.freshnessStatus === 'stale')) staleInTop5Count += 1;
+    }
+
+    expect(p10Sum / queries.length).toBeLessThan(config.thresholds.precisionAt10);
+    expect(meanReciprocalRank(mrrInputs)).toBeLessThan(config.thresholds.mrr);
+    expect(top1AuthorityCount / queries.length).toBeLessThan(config.thresholds.top1Authority);
+    expect(staleInTop5Count / queries.length).toBeGreaterThan(config.thresholds.staleInTop5);
+    db.close();
+  });
+});
+
 describe('Stale knowledge detection', () => {
   it('detects stale objects in seed dataset', () => {
     const db = seedDatabase();
@@ -125,12 +161,12 @@ describe('Performance budget', () => {
   it('single-object retrieval completes within budget', () => {
     const db = seedDatabase();
     const repo = new KnowledgeObjectRepository(db);
-    repo.findById('ko1'); // warm up statement cache
+    repo.findById('kq1_1'); // warm up statement cache
     const start = performance.now();
-    const object = repo.findById('ko1');
+    const object = repo.findById('kq1_1');
     const elapsed = performance.now() - start;
-    expect(object?.id).toBe('ko1');
-    expect(object?.title).toBe('Use SQLite for storage');
+    expect(object?.id).toBe('kq1_1');
+    expect(object?.title).toBe('Rule: embedding cache eviction');
     expect(elapsed).toBeLessThan(config.performance.singleGetMs);
     db.close();
   });
