@@ -12,10 +12,6 @@ jobs:
   test:
     name: Node ${{ matrix.node }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    # macOS os.tmpdir() is /var/folders/..., a symlink to /private/var, which the
-    # storage resolver rejects by design. Pin TMPDIR to a real path.
-    env:
-      TMPDIR: ${{ runner.temp }}
     strategy:
       fail-fast: false
       matrix:
@@ -34,7 +30,11 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      # macOS os.tmpdir() is /var/folders/..., a symlink to /private/var, which the
+      # storage resolver rejects by design. Pin TMPDIR to a real path.
       - run: pnpm test
+        env:
+          TMPDIR: ${{ runner.temp }}
 
       - name: Global install smoke
         run: |
