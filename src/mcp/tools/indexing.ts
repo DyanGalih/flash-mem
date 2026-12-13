@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { IndexingService } from '../../application/services/IndexingService';
 import { WorkspaceManager } from "../WorkspaceManager";
+import { WorkspacePathResolver } from '../WorkspacePathResolver';
 
 export const indexingInputSchema = z.object({
     project_path: z.string().min(1).describe("Absolute path to the workspace root"),
@@ -21,8 +22,13 @@ export function createIndexingTool(manager: WorkspaceManager) {
     description: 'Index source documents into project memory.',
     schema: indexingInputSchema,
     execute: (input: z.infer<typeof indexingInputSchema>) => {
-      const service = manager.getBundle(input.project_path).indexingService;
-      return service.indexSources(input.projectId, input.sources);
+      const projectRoot = WorkspacePathResolver.resolveProjectRoot(input.project_path);
+      const sources = input.sources.map((source) => ({
+        ...source,
+        path: WorkspacePathResolver.resolveContainedPath(projectRoot, source.path)
+      }));
+      const service = manager.getBundle(projectRoot).indexingService;
+      return service.indexSources(input.projectId, sources);
     }
   };
 }

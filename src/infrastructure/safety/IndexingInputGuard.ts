@@ -98,7 +98,9 @@ export class IndexingInputGuard {
 
       sanitized.push({
         ...source,
-        path: relativePath,
+        path: this.redactSecrets(relativePath),
+        checksum: this.redactSecrets(source.checksum),
+        source: source.source ? this.redactSecrets(source.source) : source.source,
         title: this.redactSecrets(source.title),
         content: this.redactSecrets(source.content),
         tags: source.tags?.map((tag) => this.redactSecrets(tag))
@@ -109,6 +111,11 @@ export class IndexingInputGuard {
       sources: sanitized,
       warnings
     };
+  }
+
+  /** Drop cached ignore files so exclusion edits apply to the next operation. */
+  public clearIgnoreCache(): void {
+    this.ignorePatternCache.clear();
   }
 
   public normalizeSourcePath(projectRoot: string, sourcePath: string): string {
@@ -122,15 +129,15 @@ export class IndexingInputGuard {
   }
 
   private resolveSourcePath(resolvedRoot: string, sourcePath: string): string {
-    if (path.isAbsolute(sourcePath)) {
-      const absolutePath = path.resolve(sourcePath);
-      if (!PathSanitizer.isWithinRoot(resolvedRoot, absolutePath)) {
-        throw new Error(`Directory traversal detected: Path "${sourcePath}" escapes the workspace root "${resolvedRoot}"`);
-      }
-      return absolutePath;
+    const absolutePath = path.isAbsolute(sourcePath)
+      ? path.resolve(sourcePath)
+      : PathSanitizer.sanitizeSubPath(resolvedRoot, sourcePath);
+    // Ignore rules match workspace-relative paths, so the accepted path must be canonical too.
+    const canonicalPath = PathSanitizer.resolveRoot(absolutePath);
+    if (!PathSanitizer.isWithinRoot(resolvedRoot, canonicalPath)) {
+      throw new Error(`Directory traversal detected: Path "${sourcePath}" escapes the workspace root "${resolvedRoot}"`);
     }
-
-    return PathSanitizer.sanitizeSubPath(resolvedRoot, sourcePath);
+    return canonicalPath;
   }
 
   private toWorkspaceRelativePath(resolvedRoot: string, absolutePath: string): string {

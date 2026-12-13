@@ -1,8 +1,7 @@
 import { z } from 'zod';
-import * as path from 'path';
 import { MarkdownRestoreService } from '../../application/services/MarkdownRestoreService';
-import { PathSanitizer } from '../../infrastructure/safety/PathSanitizer';
 import { WorkspaceManager } from "../WorkspaceManager";
+import { WorkspacePathResolver } from '../WorkspacePathResolver';
 
 export const restoreBackupInputSchema = z.object({
     project_path: z.string().min(1).describe("Absolute path to the workspace root"),
@@ -13,15 +12,16 @@ export const restoreBackupInputSchema = z.object({
 export function createRestoreBackupTool(manager: WorkspaceManager) {
   return {
     name: 'restore_backup',
-    description: 'Restore memory entries from markdown backup files.',
+    description: 'Restore memory entries from markdown backup files (POSIX platforms only; Windows fails closed).',
     schema: restoreBackupInputSchema,
     execute: (input: z.infer<typeof restoreBackupInputSchema>) => {
-      const service = manager.getBundle(input.project_path).markdownRestoreService;
-          const backupDir = input.backupDirectory 
-            ? path.resolve(process.cwd(), input.backupDirectory)
-            : PathSanitizer.sanitizeSubPath(path.resolve(process.cwd(), input.workspaceRoot), '.flash-mem/exports');
-            
-          return service.restore(backupDir, input.workspaceRoot);
-        }
+      const workspaceRoot = WorkspacePathResolver.resolveRootAlias(input.project_path, input.workspaceRoot);
+      const backupDir = WorkspacePathResolver.resolveContainedPath(
+        workspaceRoot,
+        input.backupDirectory ?? '.flash-mem/exports'
+      );
+      const service = manager.getBundle(workspaceRoot).markdownRestoreService;
+      return service.restore(backupDir, workspaceRoot);
+    }
   };
 }

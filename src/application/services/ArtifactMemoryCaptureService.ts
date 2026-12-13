@@ -36,19 +36,21 @@ export class ArtifactMemoryCaptureService {
     try {
       const project = this.projectRepository.upsertByRootPath(workspaceRoot, projectName);
       const artifact = this.artifactReader.read(workspaceRoot, artifactPath);
-      const sourceType = this.extractionService.inferSourceType(artifact.relativePath, input.sourceType);
-      const candidates = this.extractionService.extractCandidates(artifact.content, sourceType, artifact.relativePath);
+      const redactedArtifactPath = this.secretScanner.redact(artifact.relativePath);
+      const redactedArtifactContent = this.secretScanner.redact(artifact.content);
+      const sourceType = this.extractionService.inferSourceType(redactedArtifactPath, input.sourceType);
+      const candidates = this.extractionService.extractCandidates(redactedArtifactContent, sourceType, redactedArtifactPath);
 
       if (candidates.length === 0) {
-        return this.skippedResult(project.id, project.name, artifact.relativePath, sourceType, 'No reusable knowledge was found in the artifact.');
+        return this.skippedResult(project.id, project.name, redactedArtifactPath, sourceType, 'No reusable knowledge was found in the artifact.');
       }
 
-      const sourceChecksum = this.hashSource(artifact.relativePath, artifact.content);
+      const sourceChecksum = this.hashSource(redactedArtifactPath, redactedArtifactContent);
       const entries: ArtifactMemoryCaptureEntry[] = [];
       let skippedCount = 0;
 
       this.transactionRunner.run(() => {
-        const sourceDocument = this.sourceDocumentRepository.upsert(project.id, artifact.relativePath, sourceChecksum, Date.now());
+        const sourceDocument = this.sourceDocumentRepository.upsert(project.id, redactedArtifactPath, sourceChecksum, Date.now());
 
         for (const candidate of candidates) {
           const redactedTitle = this.secretScanner.redact(candidate.title).trim();
@@ -74,21 +76,21 @@ export class ArtifactMemoryCaptureService {
             source: sourceType,
             confidence: candidate.confidence,
             summary: redactedSummary.length > 0 ? redactedSummary : undefined,
-            sourceDocumentPath: artifact.relativePath,
+            sourceDocumentPath: redactedArtifactPath,
             sourceChecksum
           }, sourceDocument.id);
 
-          entries.push(this.toPublicEntry(created, artifact.relativePath, sourceType));
+          entries.push(this.toPublicEntry(created, redactedArtifactPath, sourceType));
         }
       });
 
       if (entries.length === 0) {
-        return this.skippedResult(project.id, project.name, artifact.relativePath, sourceType, 'All capture candidates were already stored previously.', skippedCount);
+        return this.skippedResult(project.id, project.name, redactedArtifactPath, sourceType, 'All capture candidates were already stored previously.', skippedCount);
       }
 
       return {
         status: 'captured',
-        artifactPath: artifact.relativePath,
+        artifactPath: redactedArtifactPath,
         sourceType,
         projectId: project.id,
         projectName: project.name,
@@ -99,14 +101,14 @@ export class ArtifactMemoryCaptureService {
     } catch (error: any) {
       return {
         status: 'failed',
-        artifactPath,
+        artifactPath: this.secretScanner.redact(artifactPath),
         sourceType: input.sourceType ?? 'custom_markdown',
         projectId: '',
         projectName,
         createdCount: 0,
         skippedCount: 0,
         entries: [],
-        reason: error?.message ?? 'Artifact capture failed'
+        reason: 'Artifact capture failed'
       };
     }
   }

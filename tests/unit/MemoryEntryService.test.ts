@@ -160,6 +160,44 @@ describe('MemoryEntryService', () => {
     expect(created?.content).not.toContain('AKIA1234567890123456');
   });
 
+  it('redacts source, tags, and related-file metadata on create and update', () => {
+    const project = new ProjectRepository(db).upsertByRootPath(path.dirname(testDbFile), 'memory-entry-workspace');
+    const secret = 'AKIA1234567890123456';
+
+    const created = service.createMemoryEntry({
+      projectId: project.id,
+      title: 'Metadata capture',
+      content: 'Safe content',
+      category: 'project',
+      source: `source ${secret}`,
+      tags: [secret],
+      relatedFiles: [`docs/${secret}.md`],
+      sourceDocumentPath: `docs/${secret}.md`,
+      sourceChecksum: 'token=legacy-checksum'
+    });
+
+    expect(created?.source).not.toContain(secret);
+    expect(created?.relatedFiles?.join()).not.toContain(secret);
+    expect(db.prepare('SELECT path, checksum FROM source_documents').get())
+      .toMatchObject({
+        path: expect.not.stringContaining(secret),
+        checksum: expect.not.stringContaining('legacy-checksum')
+      });
+    expect(db.prepare('SELECT name FROM tags').all().map((row: { name: string }) => row.name).join()).not.toContain(secret);
+
+    const updated = service.updateMemoryEntry(created!.id, {
+      source: `updated ${secret}`,
+      tags: [secret],
+      relatedFiles: [`updated/${secret}.md`]
+    });
+
+    expect(updated?.source).not.toContain(secret);
+    expect(updated?.relatedFiles?.join()).not.toContain(secret);
+    expect(db.prepare('SELECT source, related_files FROM memory_entries WHERE id = ?').get(created!.id))
+      .toMatchObject({ source: expect.not.stringContaining(secret) });
+    expect(db.prepare('SELECT name FROM tags').all().map((row: { name: string }) => row.name).join()).not.toContain(secret);
+  });
+
   describe('extractSummary', () => {
     it('extracts summary correctly', () => {
       // Plain text single line

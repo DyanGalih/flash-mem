@@ -302,7 +302,7 @@ export class MarkdownBackupParser {
           if (!isNaN(ts)) {
             createdAt = ts;
           } else {
-            warnings.push(`${filename}: Entry "${title}" has an unparseable Created date "${dateStr}". Using current time.`);
+            warnings.push(`${filename}: Entry has an unparseable Created date. Using current time.`);
             createdAt = Date.now();
           }
         } else if (meta.startsWith('Related Files: ')) {
@@ -315,7 +315,7 @@ export class MarkdownBackupParser {
           if (!isNaN(ts)) {
             updatedAt = ts;
           } else {
-            warnings.push(`${filename}: Entry "${title}" has an unparseable Updated date "${dateStr}". Using current time.`);
+            warnings.push(`${filename}: Entry has an unparseable Updated date. Using current time.`);
             updatedAt = Date.now();
           }
         } else if (meta.startsWith('Source: ')) {
@@ -334,7 +334,7 @@ export class MarkdownBackupParser {
           if (!isNaN(ts)) {
             sourceDocumentLastIndexedAt = ts;
           } else if (dateStr !== 'not recorded') {
-            warnings.push(`${filename}: Entry "${title}" has an unparseable Source last indexed date "${dateStr}". Ignoring.`);
+              warnings.push(`${filename}: Entry has an unparseable Source last indexed date. Ignoring.`);
           }
         }
         continue;
@@ -367,13 +367,13 @@ export class MarkdownBackupParser {
 
     // Validate required fields
     if (!id) {
-      warnings.push(`${filename}: Entry "${title}" is missing required field "ID". Skipping.`);
+      warnings.push(`${filename}: Entry is missing required field "ID". Skipping.`);
       return null;
     }
 
     const rawContent = contentLines.join('\n').trim();
     if (!rawContent) {
-      warnings.push(`${filename}: Entry "${title}" (${id}) has no parseable content. Skipping.`);
+      warnings.push(`${filename}: Entry has no parseable content. Skipping.`);
       return null;
     }
 

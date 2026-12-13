@@ -11,6 +11,7 @@ import {
 } from '../../domain/repositories/interfaces';
 import { MarkdownBackupParser, ParsedMemoryEntry } from '../../infrastructure/markdown/MarkdownBackupParser';
 import { PathSanitizer } from '../../infrastructure/safety/PathSanitizer';
+import { SecretScanner } from '../../infrastructure/safety/SecretScanner';
 import { BackgroundMarkdownExportScheduler } from './BackgroundMarkdownExportScheduler';
 import { SchemaMigrationService } from './SchemaMigrationService';
 
@@ -59,9 +60,17 @@ export class MarkdownRestoreService {
    * @param workspaceRoot   The workspace root used to validate path containment.
    */
   public restore(backupDirectory: string, workspaceRoot: string): RestoreResult {
+    if (process.platform === 'win32') {
+      throw new Error('Markdown restore is unavailable on Windows because Node.js does not provide a safe no-follow file-open primitive.');
+    }
+
     // --- 1. Path safety (CWE-22, P0.004, D1) ---
     const resolvedRoot = PathSanitizer.resolveRoot(workspaceRoot);
     const resolvedBackupDir = PathSanitizer.resolveRoot(backupDirectory);
+
+    if (!PathSanitizer.isWithinRoot(resolvedRoot, resolvedBackupDir)) {
+      throw new Error(`Backup directory "${resolvedBackupDir}" escapes the workspace root "${resolvedRoot}".`);
+    }
 
     if (!fs.existsSync(resolvedBackupDir) || !fs.statSync(resolvedBackupDir).isDirectory()) {
       throw new Error(`Backup directory "${resolvedBackupDir}" does not exist or is not a directory.`);
@@ -89,7 +98,7 @@ export class MarkdownRestoreService {
     const entriesById = new Map<string, ParsedMemoryEntry>();
     const projectNameFromBackup = this.detectProjectName(resolvedBackupDir, resolvedRoot);
 
-    this.parseAndDeduplicate(mdFiles, entriesById, result);
+    this.parseAndDeduplicate(mdFiles, entriesById, result, resolvedBackupDir);
 
     if (entriesById.size === 0) {
       result.warnings.push(`No valid memory entries found in backup directory.`);
@@ -105,7 +114,7 @@ export class MarkdownRestoreService {
       );
 
       // Restore entries and their tags
-      this.restoreEntries(entriesById, project, result);
+      this.restoreEntries(entriesById, project, resolvedRoot, result);
 
       // Restore relationships — validate both endpoints exist (FR-008)
       this.restoreRelationships(entriesById, project.id, result);
@@ -129,7 +138,10 @@ export class MarkdownRestoreService {
     const walk = (dirPath: string): void => {
       for (const item of fs.readdirSync(dirPath)) {
         const fullPath = path.join(dirPath, item);
-        const stat = fs.statSync(fullPath);
+        const stat = fs.lstatSync(fullPath);
+        if (stat.isSymbolicLink()) {
+          throw new Error(`Symbolic links are not allowed in backup directory "${resolvedBackupDir}".`);
+        }
         if (stat.isDirectory()) {
           walk(fullPath);
         } else if (stat.isFile() && item.endsWith('.md')) {
@@ -142,21 +154,49 @@ export class MarkdownRestoreService {
     return mdFiles.sort((left, right) => left.localeCompare(right));
   }
 
+  private readBackupFile(filePath: string, resolvedBackupDir: string): string {
+    const noFollow = (fs.constants as { O_NOFOLLOW?: number }).O_NOFOLLOW ?? 0;
+    const fileDescriptor = fs.openSync(filePath, fs.constants.O_RDONLY | noFollow);
+    try {
+      const stat = fs.fstatSync(fileDescriptor);
+      if (!stat.isFile()) {
+        throw new Error('Backup entry is not a regular file.');
+      }
+
+      const descriptorPath = process.platform === 'win32'
+        ? null
+        : process.platform === 'linux'
+          ? `/proc/self/fd/${fileDescriptor}`
+          : `/dev/fd/${fileDescriptor}`;
+      if (descriptorPath && fs.existsSync(descriptorPath)) {
+        const realPath = fs.realpathSync.native(descriptorPath);
+        if (!PathSanitizer.isWithinRoot(resolvedBackupDir, realPath)) {
+          throw new Error('Backup entry resolves outside the backup directory.');
+        }
+      }
+
+      return fs.readFileSync(fileDescriptor, 'utf8');
+    } finally {
+      fs.closeSync(fileDescriptor);
+    }
+  }
+
   /**
    * Parse backup markdown files and deduplicate them by entry ID.
    */
   private parseAndDeduplicate(
     mdFiles: string[],
     entriesById: Map<string, ParsedMemoryEntry>,
-    result: RestoreResult
+    result: RestoreResult,
+    resolvedBackupDir: string
   ): void {
     for (const filePath of mdFiles) {
-      const filename = path.basename(filePath);
+      const filename = this.safeBackupFilename(filePath);
       let content: string;
       try {
-        content = fs.readFileSync(filePath, 'utf8');
+        content = this.readBackupFile(filePath, resolvedBackupDir);
       } catch (err: any) {
-        const msg = `${filename}: Could not read file — ${err.message}. Skipping.`;
+        const msg = `${filename}: Could not read backup file. Skipping.`;
         result.warnings.push(msg);
         process.stderr.write(`Warning: ${msg}\n`);
         result.skippedFiles.push(filename);
@@ -178,7 +218,7 @@ export class MarkdownRestoreService {
 
       for (const entry of parseResult.entries) {
         if (entriesById.has(entry.id)) {
-          const dedupMsg = `Duplicate entry ID "${entry.id}" found in "${filename}" — keeping first occurrence.`;
+          const dedupMsg = `Duplicate entry ID found in "${filename}" — keeping first occurrence.`;
           result.warnings.push(dedupMsg);
           process.stderr.write(`Warning: ${dedupMsg}\n`);
         } else {
@@ -194,6 +234,7 @@ export class MarkdownRestoreService {
   private restoreEntries(
     entriesById: Map<string, ParsedMemoryEntry>,
     project: { id: string },
+    workspaceRoot: string,
     result: RestoreResult
   ): void {
     for (const [, parsed] of entriesById) {
@@ -201,10 +242,20 @@ export class MarkdownRestoreService {
       let sourceDocumentId: string | null = null;
       if (parsed.sourceDocumentPath) {
         try {
+          const sourcePath = PathSanitizer.resolveRoot(path.resolve(workspaceRoot, parsed.sourceDocumentPath));
+          if (!PathSanitizer.isWithinRoot(workspaceRoot, sourcePath)) {
+            throw new Error(`Source document path escapes workspace: "${parsed.sourceDocumentPath}"`);
+          }
+          const sourceDocumentPath = SecretScanner.redact(
+            path.relative(workspaceRoot, sourcePath).split(path.sep).join('/')
+          );
+          const sourceDocumentChecksum = parsed.sourceDocumentChecksum
+            ? SecretScanner.redact(parsed.sourceDocumentChecksum)
+            : '';
           const sourceDoc = this.sourceDocRepo.upsert(
             project.id,
-            parsed.sourceDocumentPath,
-            parsed.sourceDocumentChecksum ?? '',
+            sourceDocumentPath,
+            sourceDocumentChecksum,
             parsed.sourceDocumentLastIndexedAt ?? parsed.updatedAt
           );
           sourceDocumentId = sourceDoc.id;
@@ -212,6 +263,15 @@ export class MarkdownRestoreService {
           // Non-fatal — continue without source document link
         }
       }
+
+      const relatedFiles = parsed.relatedFiles.map((file) => {
+        const relatedFilePath = PathSanitizer.resolveRoot(path.resolve(workspaceRoot, file));
+        if (!PathSanitizer.isWithinRoot(workspaceRoot, relatedFilePath)) {
+          throw new Error('Directory traversal detected in restored related file path.');
+        }
+        const relativePath = path.relative(workspaceRoot, relatedFilePath).split(path.sep).join('/');
+        return SecretScanner.redact(relativePath || '.');
+      });
 
       const contentHash = Buffer.from(
         `${parsed.title}\n${parsed.content}\n${parsed.category}`
@@ -226,7 +286,7 @@ export class MarkdownRestoreService {
         category: parsed.category,
         confidence: parsed.confidence ?? null,
         summary: parsed.summary ?? null,
-        relatedFiles: parsed.relatedFiles.length > 0 ? parsed.relatedFiles : null,
+        relatedFiles: relatedFiles.length > 0 ? relatedFiles : null,
         source: parsed.sourceDocumentPath ? 'file' : 'backup',
         sourceDocumentId,
         createdAt: parsed.createdAt,
@@ -240,6 +300,13 @@ export class MarkdownRestoreService {
 
       result.restoredEntries++;
     }
+  }
+
+  private safeBackupFilename(filePath: string): string {
+    const filename = SecretScanner.redact(path.basename(filePath))
+      .replace(/[^a-zA-Z0-9._-]/g, '_')
+      .slice(0, 128);
+    return filename || 'backup.md';
   }
 
   /**
@@ -256,7 +323,7 @@ export class MarkdownRestoreService {
         const targetExists = this.entryRepo.findById(rel.targetEntryId) !== null;
 
         if (!sourceExists || !targetExists) {
-          const msg = `Skipping relationship "${rel.relationshipType}" from "${parsed.id}" to "${rel.targetEntryId}" — one or both entries not found.`;
+          const msg = 'Skipping relationship because one or both entries were not found.';
           result.warnings.push(msg);
           process.stderr.write(`Warning: ${msg}\n`);
           continue;
@@ -279,11 +346,12 @@ export class MarkdownRestoreService {
    * Falls back to null if not determinable.
    */
   private detectProjectName(backupDir: string, _resolvedRoot: string): string | null {
-    const files = fs.readdirSync(backupDir).filter((f) => f.endsWith('.md'));
-    for (const f of files) {
+    const files = this.scanBackupDirectory(backupDir);
+    for (const filePath of files) {
+      const filename = this.safeBackupFilename(filePath);
       try {
-        const content = fs.readFileSync(path.join(backupDir, f), 'utf8');
-        const parsed = this.parser.parse(content, f);
+        const content = this.readBackupFile(filePath, backupDir);
+        const parsed = this.parser.parse(content, filename);
         if (parsed.projectName) {
           return parsed.projectName;
         }

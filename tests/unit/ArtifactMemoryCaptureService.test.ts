@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import * as fs from 'fs-extra';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -76,20 +77,41 @@ describe('ArtifactMemoryCaptureService', () => {
   });
 
   it('redacts secrets before persistence', () => {
-    const artifactPath = path.join(workspaceRoot, 'specs', 'redaction-target.md');
+    const artifactSecret = 'ghp_1234567890abcdefghij12345678';
+    const artifactPath = path.join(workspaceRoot, 'specs', `redaction-${artifactSecret}.md`);
     fs.ensureDirSync(path.dirname(artifactPath));
+    const content = '# Secret Capture\n\nThe token is ghp_1234567890abcdefghij12345678.';
     fs.writeFileSync(
       artifactPath,
-      '# Secret Capture\n\nThe token is ghp_1234567890abcdefghij12345678.',
+      content,
       'utf-8'
     );
 
     const result = service.captureArtifactMemory({
-      artifactPath: 'specs/redaction-target.md',
+      artifactPath: path.relative(workspaceRoot, artifactPath),
       sourceType: 'spec'
     });
 
     expect(result.status).toBe('captured');
     expect(result.entries[0].title).not.toContain('ghp_1234567890abcdefghij12345678');
+    expect(result.artifactPath).not.toContain(artifactSecret);
+    const sourceDocument = db.prepare('SELECT checksum FROM source_documents').get() as { checksum: string };
+    const expectedChecksum = createHash('sha256')
+      .update(`specs/redaction-[REDACTED_SECRET].md\n${SecretScanner.redact(content)}`)
+      .digest('hex');
+    expect(sourceDocument.checksum).toBe(expectedChecksum);
+  });
+
+  it('does not expose raw paths or secrets in failure reasons', () => {
+    const secret = 'ghp_1234567890abcdefghij12345678';
+    const result = service.captureArtifactMemory({
+      artifactPath: `missing/${secret}.md`,
+      sourceType: 'spec'
+    });
+
+    expect(result.status).toBe('failed');
+    expect(result.reason).toBe('Artifact capture failed');
+    expect(result.reason).not.toContain(secret);
+    expect(result.reason).not.toContain(workspaceRoot);
   });
 });
